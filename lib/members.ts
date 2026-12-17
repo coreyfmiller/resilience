@@ -21,6 +21,12 @@ export type Member = {
   medications: Medication[]
   powerDependent: string
   notes: string
+  /**
+   * Body mass in kilograms. Optional, and only consumed for pets, whose water
+   * requirement scales with mass — a 4 kg cat and a 40 kg dog differ tenfold,
+   * so a flat per-pet allowance is wrong for nearly every household.
+   */
+  weightKg?: number
 }
 
 export const ROLE_LABEL: Record<MemberRole, string> = {
