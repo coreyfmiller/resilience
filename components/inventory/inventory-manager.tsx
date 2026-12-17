@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, Plus, Search } from 'lucide-react'
 import { INVENTORY, INVENTORY_CATEGORIES, type InventoryCategory, type InventoryItem } from '@/lib/data'
 import { Meter, Panel, SeverityBadge, StatCard, Tag } from '@/components/riq/primitives'
+import { useToday } from '@/components/hooks/use-today'
+import { daysUntil, formatDayDelta, toISODate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,23 +14,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { Severity } from '@/lib/severity'
 import { cn } from '@/lib/utils'
 
-const TODAY = new Date('2026-12-16')
-
-function daysUntil(date: string | null) {
-  if (!date) return null
-  return Math.round((new Date(date).getTime() - TODAY.getTime()) / 86_400_000)
-}
-
 function stockSeverity(i: InventoryItem): Severity {
   const r = i.quantity / i.target
   return r === 0 ? 'critical' : r < 0.5 ? 'high' : r < 1 ? 'elevated' : 'normal'
 }
 
 export function InventoryManager() {
+  const today = useToday()
   const [items, setItems] = useState(INVENTORY)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<'all' | InventoryCategory>('all')
   const [adding, setAdding] = useState(false)
+
+  /** Days until an item expires, or null before the clock resolves on the client. */
+  const expiresIn = (item: Pick<InventoryItem, 'expires'>) =>
+    today ? daysUntil(item.expires, today) : null
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -38,7 +38,7 @@ export function InventoryManager() {
   }, [items, query, category])
 
   const expiring = items.filter((i) => {
-    const d = daysUntil(i.expires)
+    const d = expiresIn(i)
     return d !== null && d <= 30
   })
   const missing = items.filter((i) => i.quantity === 0)
@@ -60,7 +60,7 @@ export function InventoryManager() {
         location: String(form.get('location') || '—'),
         expires: (form.get('expires') as string) || null,
         daysCovered: 0,
-        lastChecked: '2026-12-16',
+        lastChecked: today ? toISODate(today) : '—',
       },
       ...s,
     ])
@@ -85,7 +85,7 @@ export function InventoryManager() {
             {expiring.map((e) => (
               <li key={e.id}>
                 <Tag className="border-high/30 text-foreground">
-                  {e.name} · {daysUntil(e.expires)}d
+                  {e.name} · {formatDayDelta(expiresIn(e) ?? 0)}
                 </Tag>
               </li>
             ))}
@@ -148,7 +148,7 @@ export function InventoryManager() {
             <tbody className="divide-y divide-border/60">
               {filtered.map((i) => {
                 const sev = stockSeverity(i)
-                const d = daysUntil(i.expires)
+                const d = expiresIn(i)
                 return (
                   <tr key={i.id} className="transition-colors hover:bg-accent/40">
                     <td className="px-3 py-2.5">
