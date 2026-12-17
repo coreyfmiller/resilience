@@ -1,4 +1,4 @@
-@import 'tailwindcss';
+﻿@import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 
@@ -149,31 +149,6 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
-}
-
-.leaflet-container {
-  background: var(--surface) !important;
-  font-family: var(--font-sans);
-}
-.leaflet-control-attribution {
-  background: color-mix(in oklab, var(--card) 80%, transparent) !important;
-  color: var(--muted-foreground) !important;
-  font-size: 10px !important;
-}
-.leaflet-control-attribution a {
-  color: var(--muted-foreground) !important;
-}
-.leaflet-tooltip.riq-tooltip {
-  background: var(--popover);
-  color: var(--popover-foreground);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  box-shadow: none;
-  font-size: 11px;
-  padding: 4px 8px;
-}
-.leaflet-tooltip.riq-tooltip::before {
-  display: none;
 }
 
 @keyframes riq-pulse {

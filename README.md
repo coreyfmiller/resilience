@@ -12,22 +12,43 @@ built now. Read the honest version before assuming a screen works:
 
 | Area | State |
 | --- | --- |
-| UI shell, navigation, 16 routes | Built and working |
+| UI shell, navigation, 11 routes | Built and working |
 | Design system (`components/riq`, `components/ui`) | Built and working |
 | Date and expiry logic (`lib/time.ts`) | Built and tested |
-| Preparedness engine (needs, endurance, scoring) | **Not built** — see below |
+| Units and sourced constants (`lib/engine`) | Built and tested |
+| Household needs model (`lib/engine/needs.ts`) | Built and tested |
+| Endurance, scoring, recommendations | **Not built** — next up |
 | Persistence | **None.** All edits are lost on reload |
-| Live threat and alert feeds | **None.** Static fixtures in `lib/data.ts` |
 | AI assistant | **Stub.** Four hardcoded string matches |
 
 ### What is not real yet
 
-`lib/data.ts` holds static fixtures, including the figures that look like
+`lib/data.ts` holds static household fixtures, including figures that look like
 output. `RESOURCE_ENDURANCE`, `PREPAREDNESS_RADAR` and each inventory item's
 `daysCovered` are hand-written constants, not derived from household size or
-stock on hand. The threat feed, alerts, infrastructure status and map zones are
-invented and regionally hardcoded to Atlantic Canada. Treat every number on
-screen as placeholder until the engine lands.
+stock on hand, and they are known to be optimistic — the app claims 5 days of
+water where the engine computes 3.6 for the same household. Treat every number
+on screen as a placeholder until the engine is wired in.
+
+### This is a prepping system, not an alerting system
+
+Threat intelligence, infrastructure status, the regional risk map and alerts
+were removed deliberately. A weather map duplicates what every phone already
+does. The value is translating conditions into consequences for a specific
+household — "you have 3.6 days of water and 19 hours of generator fuel" — which
+belongs in the preparedness screens, not a monitoring dashboard.
+
+Two rules follow from this and should not be quietly reversed:
+
+- **Never predict the event, always quantify the consequence.** "If you lose
+  power tonight you have 19 hours of fuel" is a fact about the user's
+  inventory. "You have a 70% chance of losing power" is an original forecast and
+  a liability. Report third-party data with attribution; generate no forecasts.
+- **This is not an alert mechanism.** If someone misses a tornado warning
+  because a push notification failed, that is severe. Official channels are the
+  alerting system and the product must say so plainly.
+
+The deleted code is recoverable from commit `2a049b1` if it is ever wanted.
 
 ## Product decisions
 
@@ -35,6 +56,12 @@ Settled:
 
 - **Audience** — people prepping at home. Shelter-in-place is the primary model;
   evacuation planning is secondary.
+- **Scope** — a prepping system, not an alerting system. See below.
+- **Both directions, inverse first.** The same model answers "how long do I
+  last?" and "I need 30 days, what do I buy?". Lead with the second: household
+  composition alone yields a useful answer, so inventory can arrive
+  incrementally instead of blocking the first result. Data entry is what kills
+  tools in this category.
 - **Geography** — North America. Both the US (NWS) and Canada (Environment
   Canada) publish alerts as CAP, so one normaliser can serve both.
 - **Target duration** — user-selected, from 72 hours to a year. The engine
@@ -104,8 +131,12 @@ components/
   hooks/                Shared hooks (useToday)
   <feature>/            Feature components
 lib/
+  engine/               The preparedness engine. Pure, tested, SI internally.
+    units.ts            Conversion and display formatting
+    constants.ts        Sourced coefficients with provenance and ranges
+    needs.ts            Members to daily requirements
   time.ts               Pure date helpers (tested)
-  data.ts               Static fixtures — being replaced
+  data.ts               Static household fixtures — being replaced
   members.ts            Household member model
   severity.ts           Shared severity scale
 ```
@@ -116,8 +147,12 @@ Tracked so they are not rediscovered:
 
 - Household size is duplicated across `HOUSEHOLD.members`, `SEED_MEMBERS`, the
   simulator slider and the calculators' local state. These disagree.
+  `householdDailyNeeds()` is now the single source of truth; the UI still needs
+  rewiring to it.
 - `HOUSEHOLD.score` and `HOUSEHOLD.endurance` contradict what the household
   dashboard computes from `RESOURCE_ENDURANCE`.
+- Member calorie figures are sex-neutral midpoints because the member model
+  records age and role but not sex. Adding it would tighten them by roughly ±15%.
 - The scenario simulator's projection applies arbitrary multipliers (×0.7, ×0.8)
   and ignores the duration slider except to position a marker.
 - The assessment's "Recalculate score" button has no handler.

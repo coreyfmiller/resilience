@@ -7,7 +7,7 @@ import { HOUSEHOLD, PLAN_MILESTONES, PREPAREDNESS_RADAR, PREPAREDNESS_TARGETS, R
 import { severityForDays, SEVERITY_TEXT } from '@/lib/severity'
 import { Meter, Panel, Segmented, SeverityBadge, StatCard, Trend } from '@/components/riq/primitives'
 import { EnduranceChart, PreparednessRadar, axisTick, tooltipStyle } from '@/components/charts/preparedness-charts'
-import { PriorityActions } from '@/components/command/priority-actions'
+import { PriorityActions } from '@/components/household/priority-actions'
 import { cn } from '@/lib/utils'
 import Link from 'next/link'
 import { useMembers } from '@/components/household/members-store'

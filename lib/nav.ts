@@ -1,18 +1,13 @@
 import {
   Activity,
-  AlertTriangle,
   BookOpen,
   Bot,
   Calculator,
   ClipboardCheck,
   FlaskConical,
-  Gauge,
   Home,
   ListChecks,
-  Map,
-  Network,
   Package,
-  Radar,
   Settings,
   Users,
   type LucideIcon,
@@ -30,34 +25,38 @@ export type NavGroup = {
   items: NavItem[]
 }
 
+/**
+ * This is a prepping system, not an alerting system.
+ *
+ * The threat intelligence, infrastructure status, regional risk map and alert
+ * routes were removed deliberately. A weather map duplicates what every phone
+ * already does; the value is translating conditions into consequences for a
+ * specific household, which belongs in the preparedness screens rather than a
+ * monitoring dashboard.
+ */
 export const NAV: NavGroup[] = [
   {
-    label: 'Intelligence',
+    label: 'Household',
     items: [
-      { label: 'Command Centre', href: '/', icon: Gauge },
-      { label: 'Threat Intelligence', href: '/threats', icon: Radar, badge: '12' },
-      { label: 'Infrastructure Status', href: '/infrastructure', icon: Network },
-      { label: 'Regional Risk Map', href: '/risk-map', icon: Map },
-    ],
-  },
-  {
-    label: 'Preparedness',
-    items: [
-      { label: 'Household Overview', href: '/household', icon: Home },
+      { label: 'Overview', href: '/', icon: Home },
       { label: 'Family Members', href: '/members', icon: Users },
       { label: 'Preparedness Assessment', href: '/assessment', icon: ClipboardCheck },
-      { label: 'Emergency Inventory', href: '/inventory', icon: Package },
-      { label: 'Scenario Simulator', href: '/simulator', icon: FlaskConical },
-      { label: 'Calculators', href: '/calculators', icon: Calculator },
-      { label: 'Preparedness Plans', href: '/plans', icon: ListChecks },
     ],
   },
   {
-    label: 'Resources',
+    label: 'Supplies',
     items: [
-      { label: 'AI Assistant', href: '/assistant', icon: Bot },
+      { label: 'Inventory', href: '/inventory', icon: Package },
+      { label: 'Calculators', href: '/calculators', icon: Calculator },
+      { label: 'Plans', href: '/plans', icon: ListChecks },
+    ],
+  },
+  {
+    label: 'Planning',
+    items: [
+      { label: 'Scenario Simulator', href: '/simulator', icon: FlaskConical },
       { label: 'Knowledge Centre', href: '/knowledge', icon: BookOpen },
-      { label: 'Alerts', href: '/alerts', icon: AlertTriangle, badge: '4' },
+      { label: 'Assistant', href: '/assistant', icon: Bot },
       { label: 'Settings', href: '/settings', icon: Settings },
     ],
   },
