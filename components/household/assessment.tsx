@@ -1,118 +1,158 @@
 'use client'
 
-import { useState } from 'react'
-import { Check } from 'lucide-react'
-import { PREPAREDNESS_RADAR } from '@/lib/data'
-import { Meter, Panel } from '@/components/riq/primitives'
+import Link from 'next/link'
+import { AlertTriangle, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Meter, Panel, SeverityBadge, StatCard } from '@/components/riq/primitives'
+import { useReadiness } from '@/components/household/use-readiness'
+import { RESOURCE_WEIGHT } from '@/lib/engine/score'
+import { formatDays } from '@/lib/engine/units'
+import { SEVERITY_TEXT, severityForDays } from '@/lib/severity'
 import { cn } from '@/lib/utils'
 
-const QUESTIONS: Record<string, { q: string; options: string[]; answer: number }[]> = {
-  Water: [
-    { q: 'How much potable water is stored per person?', options: ['None', '< 4 L/day for 3 days', '4 L/day for 7 days', '4 L/day for 30+ days'], answer: 1 },
-    { q: 'Do you have a means of purifying water?', options: ['No', 'Tablets only', 'Filter + tablets', 'Filter, tablets & boiling capability'], answer: 2 },
-    { q: 'Is stored water rotated on a schedule?', options: ['Never', 'Occasionally', 'Annually', 'Every 6 months with log'], answer: 1 },
-  ],
-  Food: [
-    { q: 'How many days of shelf-stable food do you hold?', options: ['< 3', '3–7', '7–30', '30+'], answer: 2 },
-    { q: 'Can you cook without grid power?', options: ['No', 'Barbecue only', 'Camp stove + fuel', 'Multiple fuel sources'], answer: 2 },
-  ],
-  Electricity: [
-    { q: 'What backup power do you have?', options: ['None', 'Power banks', 'Generator or battery', 'Generator + battery + solar'], answer: 2 },
-    { q: 'When was backup power last tested under load?', options: ['Never', '> 6 months', '1–6 months', '< 30 days'], answer: 1 },
-  ],
-  Sanitation: [
-    { q: 'Do you have an emergency toilet solution?', options: ['No', 'Improvised', 'Bucket kit, partial', 'Complete kit + 30 days bags'], answer: 0 },
-    { q: 'Hygiene and disinfectant reserves?', options: ['None', '< 7 days', '7–30 days', '30+ days'], answer: 1 },
-  ],
-}
-
+/**
+ * Where the household stands, resource by resource.
+ *
+ * The previous version asked a questionnaire whose answers fed nothing — the
+ * "Recalculate score" button had no handler — and displayed category scores
+ * from a hardcoded array. Self-reported answers are also the weakest possible
+ * input: asking "do you have enough water?" is strictly worse than counting the
+ * litres already in the inventory.
+ */
 export function Assessment() {
-  const areas = Object.keys(QUESTIONS)
-  const [area, setArea] = useState(areas[0])
-  const [answers, setAnswers] = useState<Record<string, number>>(() =>
-    Object.fromEntries(areas.flatMap((a) => QUESTIONS[a].map((q, i) => [`${a}-${i}`, q.answer]))),
-  )
+  const { score, endurance, profile, loading, empty, noMembers, unclassified } = useReadiness()
+
+  if (loading) {
+    return (
+      <Panel title="Assessment">
+        <p className="py-12 text-center text-xs text-muted-foreground" role="status">Loading…</p>
+      </Panel>
+    )
+  }
+
+  if (noMembers || empty) {
+    return (
+      <Panel title="Assessment" description="Measured from your household, not a questionnaire">
+        <div className="flex flex-col items-center gap-3 py-10 text-center">
+          <Info className="size-5 text-muted-foreground" aria-hidden="true" />
+          <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
+            This page scores what you actually hold against your target. Counting the litres in your
+            inventory beats asking you whether you think you have enough.
+          </p>
+          <div className="flex gap-2">
+            {noMembers && <Button size="sm" render={<Link href="/members" />}>Add members</Button>}
+            {empty && (
+              <Button size="sm" variant={noMembers ? 'outline' : 'default'} render={<Link href="/inventory" />}>
+                Add supplies
+              </Button>
+            )}
+          </div>
+        </div>
+      </Panel>
+    )
+  }
+
+  const applicable = score.resources.filter((r) => r.applicable)
+  const met = applicable.filter((r) => r.coverage >= 1)
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      <Panel title="Categories" className="lg:col-span-3" bodyClassName="p-1.5">
-        <ul className="flex flex-col gap-0.5">
-          {PREPAREDNESS_RADAR.map((r) => {
-            const available = !!QUESTIONS[r.area]
-            const active = area === r.area
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard
+          label="Score"
+          value={score.score}
+          unit="/100"
+          accent={score.score >= 70 ? 'normal' : score.score >= 40 ? 'elevated' : 'critical'}
+          footer={`Against ${formatDays(profile.targetDays)}`}
+        />
+        <StatCard
+          label="Resources met"
+          value={met.length}
+          unit={`/ ${applicable.length}`}
+          accent={met.length === applicable.length ? 'normal' : 'elevated'}
+          footer="At or above target"
+        />
+        <StatCard
+          label="Weakest"
+          value={score.resources[0]?.label ?? '—'}
+          accent="high"
+          footer={score.resources[0] ? formatDays(score.resources[0].days) : ''}
+        />
+        <StatCard
+          label="Readiness level"
+          value={endurance.days <= 0 ? 'None' : score.achievedTier.label}
+          accent={endurance.days <= 0 ? 'critical' : 'info'}
+          footer={score.achievedTier.name}
+        />
+      </div>
+
+      {score.cappedReason && (
+        <div className="flex items-start gap-2 rounded-md border border-critical/30 bg-critical/5 p-3 text-xs">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-critical" aria-hidden="true" />
+          <p className="leading-relaxed">{score.cappedReason}</p>
+        </div>
+      )}
+
+      <Panel
+        title="Coverage by resource"
+        description="Each bar is how much of your target that resource covers. Weights reflect how quickly the failure harms people."
+      >
+        <ul className="flex flex-col gap-2.5">
+          {score.resources.map((r) => {
+            const sev = severityForDays(r.days, profile.targetDays)
             return (
-              <li key={r.area}>
-                <button
-                  type="button"
-                  disabled={!available}
-                  onClick={() => setArea(r.area)}
-                  aria-current={active ? 'true' : undefined}
-                  className={cn(
-                    'flex w-full flex-col gap-1.5 rounded-md px-2.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50',
-                    active ? 'bg-accent' : 'hover:bg-accent/50',
-                  )}
-                >
-                  <span className="flex items-center justify-between text-xs font-medium">
-                    {r.area}
-                    <span className="font-mono text-[11px] text-muted-foreground tabular">{r.score}</span>
+              <li key={r.resource} className="flex flex-col gap-1.5 rounded-md border bg-surface p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-xs font-semibold">
+                    {r.label}
+                    {r.applicable ? (
+                      <SeverityBadge severity={sev} />
+                    ) : (
+                      <span className="rounded-sm border px-1.5 text-[10px] text-muted-foreground">
+                        Not applicable
+                      </span>
+                    )}
                   </span>
-                  <Meter value={r.score} severity={r.score < 55 ? 'high' : r.score < 70 ? 'elevated' : 'normal'} />
-                </button>
+                  <span className="flex items-center gap-3 font-mono text-[11px] tabular">
+                    <span className="text-muted-foreground">weight {RESOURCE_WEIGHT[r.resource]}</span>
+                    <span className={cn(r.applicable ? SEVERITY_TEXT[sev] : 'text-muted-foreground')}>
+                      {r.applicable ? `${r.percent}%` : '—'}
+                    </span>
+                  </span>
+                </div>
+                {r.applicable && <Meter value={r.percent} severity={sev} />}
+                <p className="text-[11px] text-muted-foreground">
+                  {r.applicable
+                    ? r.shortfallDays > 0
+                      ? `${formatDays(r.days)} of supply — ${r.shortfallDays} days short of your ${formatDays(profile.targetDays)} target.`
+                      : `${formatDays(r.days)} of supply — target met.`
+                    : 'This resource does not constrain your household, so it neither earns nor costs points.'}
+                </p>
               </li>
             )
           })}
         </ul>
       </Panel>
-      <Panel
-        title={`${area} assessment`}
-        description={`${QUESTIONS[area].length} questions · answers update your score`}
-        className="lg:col-span-9"
-      >
-        <ol className="flex flex-col gap-5">
-          {QUESTIONS[area].map((q, i) => {
-            const key = `${area}-${i}`
-            return (
-              <li key={key} className="flex flex-col gap-2.5">
-                <p className="text-sm font-medium">
-                  <span className="mr-2 font-mono text-xs text-muted-foreground">Q{i + 1}</span>
-                  {q.q}
-                </p>
-                <div role="radiogroup" aria-label={q.q} className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                  {q.options.map((o, oi) => {
-                    const sel = answers[key] === oi
-                    return (
-                      <button
-                        key={o}
-                        type="button"
-                        role="radio"
-                        aria-checked={sel}
-                        onClick={() => setAnswers((s) => ({ ...s, [key]: oi }))}
-                        className={cn(
-                          'flex items-start gap-2 rounded-md border p-2.5 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                          sel ? 'border-primary/60 bg-primary/10' : 'bg-surface hover:border-muted-foreground/30',
-                        )}
-                      >
-                        <span
-                          className={cn('mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full border', sel ? 'border-primary bg-primary' : '')}
-                          aria-hidden="true"
-                        >
-                          {sel && <Check className="size-2.5 text-primary-foreground" />}
-                        </span>
-                        {o}
-                      </button>
-                    )
-                  })}
-                </div>
+
+      {unclassified.length > 0 && (
+        <Panel title="Not counted" description="Tracked, but with no measured yield">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {unclassified.length} item{unclassified.length === 1 ? '' : 's'} in your inventory
+            {unclassified.length === 1 ? ' has' : ' have'} no yield set, so{' '}
+            {unclassified.length === 1 ? 'it does' : 'they do'} not affect the figures above.
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {unclassified.map((u) => (
+              <li key={u.id} className="rounded-sm border bg-surface px-1.5 py-0.5 text-[11px]">
+                {u.name || 'Unnamed item'}
               </li>
-            )
-          })}
-        </ol>
-        <div className="mt-6 flex justify-end gap-2 border-t pt-4">
-          <Button size="sm" variant="outline">Save draft</Button>
-          <Button size="sm">Recalculate score</Button>
-        </div>
-      </Panel>
+            ))}
+          </ul>
+          <Button size="sm" variant="outline" className="mt-3" render={<Link href="/inventory" />}>
+            Review inventory
+          </Button>
+        </Panel>
+      )}
     </div>
   )
 }

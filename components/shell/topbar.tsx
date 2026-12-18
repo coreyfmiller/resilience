@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useProfile } from '@/components/household/profile-store'
 import { Logo } from './logo'
 import { SidebarNav } from './sidebar-nav'
 
@@ -66,6 +67,17 @@ function ThemeToggle() {
 }
 
 function UserMenu() {
+  const { profile } = useProfile()
+  const name = profile.name.trim() || 'My household'
+  // Initials from the household name. There are no accounts, so there is no
+  // signed-in user to represent — this identifies the household, not a person.
+  const initials =
+    name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? '')
+      .join('') || 'H'
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -73,27 +85,30 @@ function UserMenu() {
           <button
             type="button"
             className="flex items-center gap-2 rounded-md py-1 pr-1.5 pl-1 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            aria-label="Account menu"
+            aria-label="Household menu"
           >
             <span className="flex size-7 items-center justify-center rounded-md bg-primary/15 font-mono text-[11px] font-semibold text-primary">
-              DM
+              {initials}
             </span>
             <span className="hidden flex-col items-start leading-tight xl:flex">
-              <span className="text-xs font-medium">Dana MacLeod</span>
-              <span className="text-[10px] text-muted-foreground">Household admin</span>
+              <span className="max-w-40 truncate text-xs font-medium">{name}</span>
+              <span className="text-[10px] text-muted-foreground">
+                {profile.location.trim() || 'Stored on this device'}
+              </span>
             </span>
           </button>
         }
       />
-      <DropdownMenuContent align="end" className="w-52">
+      <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>dana@macleod.family</DropdownMenuLabel>
+          <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
+            All data stays on this device
+          </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem render={<Link href="/" />}>Household profile</DropdownMenuItem>
+        <DropdownMenuItem render={<Link href="/" />}>Household overview</DropdownMenuItem>
+        <DropdownMenuItem render={<Link href="/members" />}>Family members</DropdownMenuItem>
         <DropdownMenuItem render={<Link href="/settings" />}>Settings</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem>Sign out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

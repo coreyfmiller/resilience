@@ -6,6 +6,7 @@ import { Meter, Panel, SeverityBadge, StatCard, Segmented } from '@/components/r
 import { Button } from '@/components/ui/button'
 import { useReadiness } from '@/components/household/use-readiness'
 import { useProfile } from '@/components/household/profile-store'
+import { Onboarding } from '@/components/onboarding/onboarding'
 import { describeComposition } from '@/lib/members'
 import { TARGET_TIERS } from '@/lib/engine/targets'
 import { strategyGapFor } from '@/lib/engine/endurance'
@@ -26,6 +27,12 @@ export function HouseholdDashboard() {
         </p>
       </Panel>
     )
+  }
+
+  // First run, or setup never finished. Nothing here is meaningful without
+  // knowing who lives in the household.
+  if (!profile.onboardingComplete) {
+    return <Onboarding />
   }
 
   if (noMembers || empty) {

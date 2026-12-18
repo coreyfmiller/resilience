@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useMemo, useState } from 'react'
 import { Droplets, HeartPulse, Pencil, Pill, Plug, Plus, Trash2, Users, Utensils } from 'lucide-react'
@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Meter, Panel, Segmented, SeverityBadge, StatCard, Tag } from '@/components/riq/primitives'
 import { MemberFormDialog } from '@/components/household/member-form-dialog'
 import { useMembers } from '@/components/household/members-store'
-import { PREPAREDNESS_TARGETS } from '@/lib/data'
+import { TARGET_TIERS } from '@/lib/engine/targets'
+import { useProfile } from '@/components/household/profile-store'
 import {
   MOBILITY_LABEL,
   ROLE_LABEL,
@@ -18,15 +19,14 @@ import {
 import { SEVERITY_BG, type Severity } from '@/lib/severity'
 import { cn } from '@/lib/utils'
 
-type TargetValue = (typeof PREPAREDNESS_TARGETS)[number]['value']
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, elevated: 2, normal: 3 } as Record<Severity, number>
 
 export function MembersManager() {
   const { members, saveMember, removeMember } = useMembers()
-  const [target, setTarget] = useState<TargetValue>('30d')
   const [editing, setEditing] = useState<Member | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const targetDays = PREPAREDNESS_TARGETS.find((t) => t.value === target)!.days
+  const { profile, setTargetDays } = useProfile()
+  const targetDays = profile.targetDays
 
   const totals = useMemo(
     () =>
@@ -65,17 +65,14 @@ export function MembersManager() {
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Users className="size-3.5 text-primary" aria-hidden="true" />
           <span className="font-semibold text-foreground">{members.length} members</span>
-          {members.length > 0 && <span>· {describeComposition(members)}</span>}
+          {members.length > 0 && <span>Â· {describeComposition(members)}</span>}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Segmented
             label="Planning horizon"
-            value={target}
-            onChange={setTarget}
-            options={PREPAREDNESS_TARGETS.map((t) => ({
-              value: t.value,
-              label: t.label.replace(' hours', 'h').replace(' days', 'd'),
-            }))}
+            value={String(targetDays)}
+            onChange={(v) => void setTargetDays(Number(v))}
+            options={TARGET_TIERS.map((t) => ({ value: String(t.days), label: t.label }))}
           />
           <Button size="sm" onClick={openNew}>
             <Plus aria-hidden="true" /> Add member
@@ -195,7 +192,7 @@ function MemberRow({
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold">{m.name}</p>
             <Tag>
-              {ROLE_LABEL[m.role]} · {m.age}
+              {ROLE_LABEL[m.role]} Â· {m.age}
               {m.role === 'pet' ? ' yrs' : ''}
             </Tag>
             {m.mobility !== 'independent' && (
@@ -231,7 +228,7 @@ function MemberRow({
                     <span className="flex items-center gap-1.5 truncate text-xs">
                       <Pill className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
                       {med.name}
-                      {med.refrigerated && <span className="text-[10px] text-info">· cold</span>}
+                      {med.refrigerated && <span className="text-[10px] text-info">Â· cold</span>}
                     </span>
                     <Meter value={med.supplyDays} max={targetDays} severity={severity} className="col-span-2 sm:order-none sm:col-span-1" />
                     <span className="row-start-1 font-mono text-[11px] text-muted-foreground tabular sm:row-start-auto">

@@ -1,128 +1,15 @@
 ﻿/**
- * Static household fixtures.
+ * Domain content. Not user data.
  *
- * Being replaced by the engine in lib/engine. The figures that look like
- * output - RESOURCE_ENDURANCE, PREPAREDNESS_RADAR, each item's daysCovered -
- * are hand-written constants, not derived from household size or stock on
- * hand, and are known to be optimistic. Treat them as placeholders.
- *
- * The threat intelligence, infrastructure, alert and map fixtures were removed
- * when the product settled on being a prepping system rather than an alerting
- * system. Recover them from git history if ever needed.
+ * Everything that pretended to be a household's own figures has been removed:
+ * HOUSEHOLD, PREPAREDNESS_RADAR, RESOURCE_ENDURANCE, PRIORITY_ACTIONS,
+ * SCORE_HISTORY, PLAN_TASKS, PLAN_MILESTONES and SCENARIO_COMPARISON. Those
+ * numbers are now computed from the user's own members and inventory by
+ * lib/engine. What remains here is reference material that is the same for
+ * everyone.
  */
 
 import type { Severity } from './severity'
-
-/* ---------- Household ---------- */
-
-export const HOUSEHOLD = {
-  name: 'MacLeod Household',
-  location: 'Halifax, NS',
-  members: 4,
-  composition: '2 adults Â· 1 child (9) Â· 1 senior (74)',
-  pets: '1 dog',
-  dwelling: 'Detached, electric baseboard + wood stove',
-  score: 68,
-  endurance: 8,
-  target: 30,
-}
-
-export const PREPAREDNESS_RADAR = [
-  { area: 'Food', score: 78, target: 90 },
-  { area: 'Water', score: 52, target: 90 },
-  { area: 'Electricity', score: 61, target: 85 },
-  { area: 'Heating', score: 84, target: 90 },
-  { area: 'Sanitation', score: 45, target: 80 },
-  { area: 'Medical', score: 70, target: 85 },
-  { area: 'Comms', score: 58, target: 80 },
-  { area: 'Transport', score: 66, target: 75 },
-]
-
-export const RESOURCE_ENDURANCE = [
-  { resource: 'Food', days: 21 },
-  { resource: 'Heating', days: 18 },
-  { resource: 'Medical', days: 14 },
-  { resource: 'Fuel', days: 11 },
-  { resource: 'Comms', days: 9 },
-  { resource: 'Power', days: 6 },
-  { resource: 'Water', days: 5 },
-  { resource: 'Sanitation', days: 4 },
-]
-
-export type PriorityAction = {
-  id: string
-  title: string
-  detail: string
-  severity: Severity
-  impact: string
-  cost: string
-  area: string
-}
-
-export const PRIORITY_ACTIONS: PriorityAction[] = [
-  { id: 'pa1', title: 'Increase stored water to 120 L', detail: 'Current 60 L covers 5 days for 4 people + dog. Storm may disrupt municipal pressure.', severity: 'critical', impact: '+9 days water', cost: '$85', area: 'Water' },
-  { id: 'pa2', title: 'Add sanitation supplies', detail: 'No waste bags, bucket toilet or disinfectant reserve on hand for a water outage.', severity: 'critical', impact: '+10 days sanitation', cost: '$60', area: 'Sanitation' },
-  { id: 'pa3', title: 'Test generator & add 20 L stabilised fuel', detail: 'Generator untested for 94 days. Fuel reserve limits runtime to ~19 hours.', severity: 'high', impact: '+3 days power', cost: '$140', area: 'Electricity' },
-  { id: 'pa4', title: 'Refill seniorâ€™s prescriptions to 30 days', detail: 'Blood pressure medication supply at 12 days. Pharmacy access may be disrupted.', severity: 'high', impact: '+18 days medical', cost: '$35', area: 'Medical' },
-  { id: 'pa5', title: 'Acquire hand-crank / weather radio', detail: 'No off-grid emergency broadcast receiver if cellular networks degrade.', severity: 'elevated', impact: 'Comms resilience', cost: '$55', area: 'Comms' },
-]
-
-export const PREPAREDNESS_TARGETS = [
-  { value: '72h', label: '72 hours', days: 3 },
-  { value: '7d', label: '7 days', days: 7 },
-  { value: '30d', label: '30 days', days: 30 },
-  { value: '90d', label: '90 days', days: 90 },
-  { value: '365d', label: '365 days', days: 365 },
-] as const
-
-export const SCORE_HISTORY = [
-  { month: 'Jul', score: 41 },
-  { month: 'Aug', score: 47 },
-  { month: 'Sep', score: 52 },
-  { month: 'Oct', score: 58 },
-  { month: 'Nov', score: 63 },
-  { month: 'Dec', score: 68 },
-]
-
-/* ---------- Plans ---------- */
-
-export type PlanStatus = 'todo' | 'in-progress' | 'done'
-
-export type PlanTask = {
-  id: string
-  title: string
-  area: string
-  priority: Severity
-  cost: number
-  status: PlanStatus
-  milestone: string
-  due: string
-  owner: string
-}
-
-export const PLAN_MILESTONES = [
-  { id: 'm1', name: '72-hour baseline', target: '72h', progress: 100, due: 'Complete' },
-  { id: 'm2', name: '7-day self-sufficiency', target: '7d', progress: 74, due: 'Dec 22' },
-  { id: 'm3', name: '30-day household resilience', target: '30d', progress: 38, due: 'Feb 15' },
-  { id: 'm4', name: '90-day extended outage', target: '90d', progress: 9, due: 'Jun 30' },
-]
-
-export const PLAN_TASKS: PlanTask[] = [
-  { id: 'T-01', title: 'Purchase 8 Ã— 4 L water jugs', area: 'Water', priority: 'critical', cost: 45, status: 'todo', milestone: '7-day self-sufficiency', due: 'Dec 18', owner: 'Dana' },
-  { id: 'T-02', title: 'Assemble bucket toilet & sanitation kit', area: 'Sanitation', priority: 'critical', cost: 60, status: 'todo', milestone: '7-day self-sufficiency', due: 'Dec 18', owner: 'Ian' },
-  { id: 'T-03', title: 'Load-test generator under 2 kW', area: 'Electricity', priority: 'high', cost: 0, status: 'in-progress', milestone: '7-day self-sufficiency', due: 'Dec 17', owner: 'Ian' },
-  { id: 'T-04', title: 'Buy 40 L additional stabilised gasoline', area: 'Fuel', priority: 'high', cost: 95, status: 'todo', milestone: '7-day self-sufficiency', due: 'Dec 19', owner: 'Ian' },
-  { id: 'T-05', title: 'Refill prescriptions to 30-day supply', area: 'Medical', priority: 'high', cost: 35, status: 'in-progress', milestone: '7-day self-sufficiency', due: 'Dec 17', owner: 'Dana' },
-  { id: 'T-06', title: 'Buy hand-crank weather radio', area: 'Comms', priority: 'elevated', cost: 55, status: 'todo', milestone: '7-day self-sufficiency', due: 'Dec 20', owner: 'Dana' },
-  { id: 'T-07', title: 'Write family communication plan', area: 'Comms', priority: 'elevated', cost: 0, status: 'done', milestone: '72-hour baseline', due: 'Nov 30', owner: 'Dana' },
-  { id: 'T-08', title: 'Assemble go-bags for 4 members', area: 'Equipment', priority: 'elevated', cost: 180, status: 'done', milestone: '72-hour baseline', due: 'Nov 22', owner: 'Ian' },
-  { id: 'T-09', title: 'Install transfer switch for furnace circuit', area: 'Electricity', priority: 'elevated', cost: 650, status: 'todo', milestone: '30-day household resilience', due: 'Jan 20', owner: 'Electrician' },
-  { id: 'T-10', title: 'Add 0.5 cord seasoned firewood', area: 'Heating', priority: 'normal', cost: 190, status: 'todo', milestone: '30-day household resilience', due: 'Jan 10', owner: 'Ian' },
-  { id: 'T-11', title: 'Build 30-day rotating pantry', area: 'Food', priority: 'elevated', cost: 420, status: 'in-progress', milestone: '30-day household resilience', due: 'Feb 01', owner: 'Dana' },
-  { id: 'T-12', title: 'Install 200 L rain barrel + filter', area: 'Water', priority: 'normal', cost: 310, status: 'todo', milestone: '30-day household resilience', due: 'Mar 15', owner: 'Ian' },
-  { id: 'T-13', title: 'Second 1 kWh battery + 200 W solar panel', area: 'Electricity', priority: 'normal', cost: 980, status: 'todo', milestone: '90-day extended outage', due: 'Apr 30', owner: 'Ian' },
-  { id: 'T-14', title: 'Replace expiring N95 respirators', area: 'Medical', priority: 'elevated', cost: 40, status: 'done', milestone: '72-hour baseline', due: 'Dec 01', owner: 'Dana' },
-]
 
 /* ---------- Scenarios ---------- */
 
@@ -147,15 +34,6 @@ export const SCENARIOS: { id: ScenarioId; name: string; description: string; bas
   { id: 'winter', name: 'Extreme winter weather', description: 'Prolonged cold, heavy snow', baseSeverity: 'high', affects: ['Heating', 'Electricity', 'Transport'] },
   { id: 'ai', name: 'AI-enabled infrastructure disruption', description: 'Coordinated automated cyberattack', baseSeverity: 'critical', affects: ['Electricity', 'Water', 'Comms', 'Finance'] },
   { id: 'cascade', name: 'Cascading infrastructure failure', description: 'Multi-sector interdependent collapse', baseSeverity: 'critical', affects: ['Electricity', 'Water', 'Food', 'Fuel', 'Comms', 'Heating'] },
-]
-
-export const SCENARIO_COMPARISON = [
-  { resource: 'Food', d7: 100, d30: 70, d90: 23 },
-  { resource: 'Water', d7: 71, d30: 17, d90: 6 },
-  { resource: 'Power', d7: 86, d30: 20, d90: 7 },
-  { resource: 'Heating', d7: 100, d30: 60, d90: 20 },
-  { resource: 'Medical', d7: 100, d30: 47, d90: 16 },
-  { resource: 'Fuel', d7: 100, d30: 37, d90: 12 },
 ]
 
 /* ---------- Knowledge ---------- */

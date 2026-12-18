@@ -1,4 +1,4 @@
-import type { Severity } from '@/lib/severity'
+﻿import type { Severity } from '@/lib/severity'
 
 export type MemberRole = 'adult' | 'child' | 'senior' | 'infant' | 'pet'
 export type Mobility = 'independent' | 'assisted' | 'dependent'
@@ -23,7 +23,7 @@ export type Member = {
   notes: string
   /**
    * Body mass in kilograms. Optional, and only consumed for pets, whose water
-   * requirement scales with mass — a 4 kg cat and a 40 kg dog differ tenfold,
+   * requirement scales with mass â€” a 4 kg cat and a 40 kg dog differ tenfold,
    * so a flat per-pet allowance is wrong for nearly every household.
    */
   weightKg?: number
@@ -92,71 +92,5 @@ export function describeComposition(members: Member[]) {
   return order
     .filter((r) => counts[r])
     .map((r) => `${counts[r]} ${ROLE_LABEL[r].toLowerCase()}${counts[r]! > 1 ? 's' : ''}`)
-    .join(' · ')
+    .join(' Â· ')
 }
-
-export const SEED_MEMBERS: Member[] = [
-  {
-    id: 'mem-dana',
-    name: 'Dana MacLeod',
-    role: 'adult',
-    age: 41,
-    mobility: 'independent',
-    dietary: [],
-    conditions: ['Asthma'],
-    medications: [{ id: 'med-1', name: 'Salbutamol inhaler', supplyDays: 45, refrigerated: false }],
-    powerDependent: '',
-    notes: 'Household lead. First-aid certified.',
-  },
-  {
-    id: 'mem-ian',
-    name: 'Ian MacLeod',
-    role: 'adult',
-    age: 43,
-    mobility: 'independent',
-    dietary: [],
-    conditions: [],
-    medications: [],
-    powerDependent: '',
-    notes: 'Handles generator and wood stove.',
-  },
-  {
-    id: 'mem-ava',
-    name: 'Ava MacLeod',
-    role: 'child',
-    age: 9,
-    mobility: 'independent',
-    dietary: ['Peanut allergy'],
-    conditions: ['Anaphylaxis risk'],
-    medications: [{ id: 'med-2', name: 'EpiPen Jr', supplyDays: 365, refrigerated: false }],
-    powerDependent: '',
-    notes: 'School: Halifax West Elementary.',
-  },
-  {
-    id: 'mem-ruth',
-    name: 'Ruth Campbell',
-    role: 'senior',
-    age: 74,
-    mobility: 'assisted',
-    dietary: ['Low sodium'],
-    conditions: ['Type 2 diabetes', 'Sleep apnea'],
-    medications: [
-      { id: 'med-3', name: 'Insulin glargine', supplyDays: 12, refrigerated: true },
-      { id: 'med-4', name: 'Metformin', supplyDays: 20, refrigerated: false },
-    ],
-    powerDependent: 'CPAP machine',
-    notes: 'Uses a walker on stairs.',
-  },
-  {
-    id: 'mem-bear',
-    name: 'Bear',
-    role: 'pet',
-    age: 6,
-    mobility: 'independent',
-    dietary: ['Grain-free kibble'],
-    conditions: [],
-    medications: [],
-    powerDependent: '',
-    notes: 'Labrador, 32 kg.',
-  },
-]

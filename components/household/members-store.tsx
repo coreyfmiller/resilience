@@ -1,30 +1,94 @@
 'use client'
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
-import { SEED_MEMBERS, type Member } from '@/lib/members'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
+import { createStore, STORES } from '@/lib/store/local-store'
+import type { Member } from '@/lib/members'
+
+const store = createStore<Member>(STORES.members)
 
 type MembersContextValue = {
   members: Member[]
-  saveMember: (member: Member) => void
-  removeMember: (id: string) => void
+  /** True until the first read from disk completes. Distinguishes "no members
+   *  yet" from "not loaded", which otherwise flashes onboarding on every visit. */
+  loading: boolean
+  error: string | null
+  saveMember: (member: Member) => Promise<void>
+  removeMember: (id: string) => Promise<void>
 }
 
 const MembersContext = createContext<MembersContextValue | null>(null)
 
 export function MembersProvider({ children }: { children: ReactNode }) {
-  const [members, setMembers] = useState<Member[]>(SEED_MEMBERS)
+  // Starts empty. There is no seed data: a preparedness figure computed from
+  // someone else's family is worse than no figure at all.
+  const [members, setMembers] = useState<Member[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const saveMember = useCallback((member: Member) => {
-    setMembers((prev) =>
-      prev.some((m) => m.id === member.id) ? prev.map((m) => (m.id === member.id ? member : m)) : [...prev, member],
-    )
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      try {
+        const stored = await store.getAll()
+        if (!cancelled) setMembers(stored)
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Could not read saved members')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    void load()
+    return () => {
+      cancelled = true
+    }
   }, [])
 
-  const removeMember = useCallback((id: string) => {
-    setMembers((prev) => prev.filter((m) => m.id !== id))
+  const saveMember = useCallback(async (member: Member) => {
+    let previous: Member[] = []
+    setMembers((prev) => {
+      previous = prev
+      return prev.some((m) => m.id === member.id)
+        ? prev.map((m) => (m.id === member.id ? member : m))
+        : [...prev, member]
+    })
+    try {
+      await store.put(member)
+      setError(null)
+    } catch (e) {
+      setMembers(previous)
+      setError(e instanceof Error ? e.message : 'Could not save member')
+      throw e
+    }
   }, [])
 
-  const value = useMemo(() => ({ members, saveMember, removeMember }), [members, saveMember, removeMember])
+  const removeMember = useCallback(async (id: string) => {
+    let previous: Member[] = []
+    setMembers((prev) => {
+      previous = prev
+      return prev.filter((m) => m.id !== id)
+    })
+    try {
+      await store.remove(id)
+      setError(null)
+    } catch (e) {
+      setMembers(previous)
+      setError(e instanceof Error ? e.message : 'Could not remove member')
+      throw e
+    }
+  }, [])
+
+  const value = useMemo(
+    () => ({ members, loading, error, saveMember, removeMember }),
+    [members, loading, error, saveMember, removeMember],
+  )
   return <MembersContext.Provider value={value}>{children}</MembersContext.Provider>
 }
 

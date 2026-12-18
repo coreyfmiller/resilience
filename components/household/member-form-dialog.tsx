@@ -159,6 +159,28 @@ function MemberForm({
         />
       </fieldset>
 
+      {draft.role === 'pet' && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="member-weight">Weight (kg)</Label>
+          <Input
+            id="member-weight"
+            type="number"
+            min={0}
+            max={120}
+            step="0.5"
+            value={draft.weightKg ?? ''}
+            placeholder="e.g. 32"
+            onChange={(e) =>
+              set('weightKg', Number.isNaN(e.target.valueAsNumber) ? undefined : e.target.valueAsNumber)
+            }
+          />
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Water needs scale with body mass — a 40 kg dog drinks roughly ten times what a 4 kg cat
+            does. Left blank, the app assumes 20 kg and says so.
+          </p>
+        </div>
+      )}
+
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1.5 text-sm font-medium">Mobility during evacuation</legend>
         <Segmented

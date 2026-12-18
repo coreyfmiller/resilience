@@ -40,6 +40,57 @@ export type HouseholdProfile = {
   /* Planning assumptions */
   climate: NonNullable<NeedsContext['climate']>
   exertion: NonNullable<NeedsContext['exertion']>
+
+  /**
+   * Whether the setup flow has been completed or dismissed.
+   *
+   * Tracked on the profile rather than separately so it persists with
+   * everything else and survives a reload — otherwise onboarding reappears on
+   * every visit, which is worse than not having it.
+   */
+  onboardingComplete: boolean
+  /** Primary heating method, which determines which fuels are usable. */
+  heatingType: HeatingType
+}
+
+/**
+ * How the home is heated. Drives which stored fuel can actually become heat —
+ * a household with electric baseboards and three cords of wood has no heat
+ * without a stove, which is exactly the stranded-supply case the engine flags.
+ */
+export type HeatingType =
+  | 'wood'
+  | 'propane'
+  | 'oil'
+  | 'natural-gas'
+  | 'electric'
+  | 'heat-pump'
+  | 'none'
+
+export const HEATING_LABEL: Record<HeatingType, string> = {
+  wood: 'Wood stove or fireplace insert',
+  propane: 'Propane',
+  oil: 'Oil furnace',
+  'natural-gas': 'Natural gas',
+  electric: 'Electric baseboard or furnace',
+  'heat-pump': 'Heat pump',
+  none: 'No heating needed',
+}
+
+/**
+ * Whether the primary heating method keeps working without grid electricity.
+ * Most do not: an oil or gas furnace needs a powered blower, and a heat pump
+ * needs the grid outright. This is the single most commonly missed dependency
+ * in household preparedness.
+ */
+export const HEATING_NEEDS_POWER: Record<HeatingType, boolean> = {
+  wood: false,
+  propane: false,
+  oil: true,
+  'natural-gas': true,
+  electric: true,
+  'heat-pump': true,
+  none: false,
 }
 
 /**
@@ -63,6 +114,8 @@ export const DEFAULT_PROFILE: HouseholdProfile = {
   hasWaterSource: false,
   climate: 'temperate',
   exertion: 'normal',
+  onboardingComplete: false,
+  heatingType: 'electric',
 }
 
 /** Extract the subset the endurance calculation needs. */
