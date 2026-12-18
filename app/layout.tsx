@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppShell } from '@/components/shell/app-shell'
 import { MembersProvider } from '@/components/household/members-store'
 import { InventoryProvider } from '@/components/inventory/inventory-store'
+import { ProfileProvider } from '@/components/household/profile-store'
 import './globals.css'
 
 const _geist = Geist({ subsets: ['latin'] })
@@ -46,11 +47,13 @@ export default function RootLayout({
       <body className="font-sans antialiased">
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
           <TooltipProvider>
-            <MembersProvider>
-              <InventoryProvider>
-                <AppShell>{children}</AppShell>
-              </InventoryProvider>
-            </MembersProvider>
+            <ProfileProvider>
+              <MembersProvider>
+                <InventoryProvider>
+                  <AppShell>{children}</AppShell>
+                </InventoryProvider>
+              </MembersProvider>
+            </ProfileProvider>
           </TooltipProvider>
         </ThemeProvider>
         {process.env.NODE_ENV === 'production' && <Analytics />}
