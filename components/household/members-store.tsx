@@ -22,6 +22,8 @@ type MembersContextValue = {
   error: string | null
   saveMember: (member: Member) => Promise<void>
   removeMember: (id: string) => Promise<void>
+  /** Replace the whole list. Used when restoring a backup. */
+  replaceAll: (members: Member[]) => Promise<void>
 }
 
 const MembersContext = createContext<MembersContextValue | null>(null)
@@ -85,9 +87,25 @@ export function MembersProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const replaceAll = useCallback(async (incoming: Member[]) => {
+    let previous: Member[] = []
+    setMembers((prev) => {
+      previous = prev
+      return incoming
+    })
+    try {
+      await store.replaceAll(incoming)
+      setError(null)
+    } catch (e) {
+      setMembers(previous)
+      setError(e instanceof Error ? e.message : 'Could not restore members')
+      throw e
+    }
+  }, [])
+
   const value = useMemo(
-    () => ({ members, loading, error, saveMember, removeMember }),
-    [members, loading, error, saveMember, removeMember],
+    () => ({ members, loading, error, saveMember, removeMember, replaceAll }),
+    [members, loading, error, saveMember, removeMember, replaceAll],
   )
   return <MembersContext.Provider value={value}>{children}</MembersContext.Provider>
 }

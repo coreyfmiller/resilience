@@ -30,24 +30,31 @@ import { mjToKwh, round } from './units'
 export type Capability =
   | 'generate-electricity'
   | 'heat-with-wood'
+  | 'heat-with-pellets'
   | 'heat-with-propane'
   | 'heat-with-kerosene'
+  | 'heat-with-oil'
   | 'cook-off-grid'
   | 'treat-water'
   | 'collect-water'
   | 'manage-waste'
   | 'receive-broadcast'
+  /** Carbon monoxide detection. Life-safety for any indoor combustion. */
+  | 'detect-co'
 
 export const CAPABILITY_LABEL: Record<Capability, string> = {
   'generate-electricity': 'Generate electricity',
   'heat-with-wood': 'Heat with wood',
+  'heat-with-pellets': 'Heat with pellets',
   'heat-with-propane': 'Heat with propane',
   'heat-with-kerosene': 'Heat with kerosene',
+  'heat-with-oil': 'Heat with oil',
   'cook-off-grid': 'Cook without grid power',
   'treat-water': 'Treat water',
   'collect-water': 'Collect water',
   'manage-waste': 'Manage human waste',
   'receive-broadcast': 'Receive emergency broadcast',
+  'detect-co': 'Detect carbon monoxide',
 }
 
 /**
@@ -79,7 +86,15 @@ export type Yield =
   /** Equipment. Provides no quantity; unlocks a capability. */
   | { type: 'capability'; capability: Capability; condition: Condition }
 
-export type FuelType = 'gasoline' | 'diesel' | 'propane' | 'kerosene' | 'wood'
+export type FuelType =
+  | 'gasoline'
+  | 'diesel'
+  | 'propane'
+  | 'kerosene'
+  /** #2 fuel oil. Chemically close to diesel but stored and burned separately. */
+  | 'heating-oil'
+  | 'wood'
+  | 'pellets'
 
 /** Which capability is required to extract useful work from each fuel. */
 export const FUEL_REQUIRES: Record<FuelType, Capability> = {
@@ -87,8 +102,30 @@ export const FUEL_REQUIRES: Record<FuelType, Capability> = {
   diesel: 'generate-electricity',
   propane: 'heat-with-propane',
   kerosene: 'heat-with-kerosene',
+  'heating-oil': 'heat-with-oil',
   wood: 'heat-with-wood',
+  pellets: 'heat-with-pellets',
 }
+
+/**
+ * Fuels that can produce heat, as opposed to only electricity.
+ *
+ * Narrowed rather than typed as FuelType[] so it is assignable to the heating
+ * model's HeatFuel without a cast — gasoline and diesel are not heating fuels
+ * and must not reach the heat calculation.
+ */
+export type HeatingFuelType = Extract<
+  FuelType,
+  'wood' | 'pellets' | 'propane' | 'kerosene' | 'heating-oil'
+>
+
+export const HEATING_FUELS: HeatingFuelType[] = [
+  'wood',
+  'pellets',
+  'propane',
+  'kerosene',
+  'heating-oil',
+]
 
 export type SupplyItem = {
   id: string
@@ -126,7 +163,15 @@ export type Availability = {
 }
 
 function emptyFuel(): Record<FuelType, number> {
-  return { gasoline: 0, diesel: 0, propane: 0, kerosene: 0, wood: 0 }
+  return {
+    gasoline: 0,
+    diesel: 0,
+    propane: 0,
+    kerosene: 0,
+    'heating-oil': 0,
+    wood: 0,
+    pellets: 0,
+  }
 }
 
 /**
@@ -236,18 +281,30 @@ export function electricityFromFuel(availability: Availability): number {
   return round(kwh * 1000)
 }
 
-/** Usable heat from stored fuels, in MJ, gated on having something to burn it in. */
+/**
+ * Usable heat from stored fuels, in MJ, using a flat efficiency per fuel.
+ *
+ * Retained for simple cases and tests. The household path uses
+ * `efficiencyForFuel` from lib/household/heating instead, which accounts for
+ * which appliance can actually run off-grid, its real efficiency, and
+ * cold-weather derating.
+ */
 export function heatFromFuel(availability: Availability): number {
   let mj = 0
   if (hasCapability(availability, 'heat-with-wood')) {
     mj += availability.fuelMJ.wood * WOOD_STOVE_EFFICIENCY.value
   }
+  if (hasCapability(availability, 'heat-with-pellets')) {
+    mj += availability.fuelMJ.pellets * 0.75
+  }
   if (hasCapability(availability, 'heat-with-propane')) {
-    // Vented propane heaters run high-efficiency; use a conservative 0.85.
-    mj += availability.fuelMJ.propane * 0.85
+    mj += availability.fuelMJ.propane * 0.9
   }
   if (hasCapability(availability, 'heat-with-kerosene')) {
-    mj += availability.fuelMJ.kerosene * 0.85
+    mj += availability.fuelMJ.kerosene * 0.9
+  }
+  if (hasCapability(availability, 'heat-with-oil')) {
+    mj += availability.fuelMJ['heating-oil'] * 0.85
   }
   return round(mj, 2)
 }
@@ -259,20 +316,32 @@ export function totalElectricityWh(availability: Availability): number {
 
 /* ---------- Helpers for expressing common items ---------- */
 
-/** Energy density of liquid fuels, MJ per litre. */
-const MJ_PER_LITRE: Record<Exclude<FuelType, 'wood' | 'propane'>, number> = {
+/** Energy density of liquid fuels, MJ per litre (lower heating value). */
+const MJ_PER_LITRE = {
   gasoline: 32,
   diesel: 36,
   kerosene: 35,
-}
+  'heating-oil': 36,
+} as const
+
+type LiquidFuel = keyof typeof MJ_PER_LITRE
 
 function litresFromMJ(mj: number, fuel: 'gasoline' | 'diesel'): number {
   return mj / MJ_PER_LITRE[fuel]
 }
 
 /** A litre of liquid fuel expressed as energy. */
-export function fuelLitres(fuel: 'gasoline' | 'diesel' | 'kerosene', litres: number): Yield {
+export function fuelLitres(fuel: LiquidFuel, litres: number): Yield {
   return { type: 'fuel', fuel, mjPerUnit: MJ_PER_LITRE[fuel] * litres }
+}
+
+/**
+ * A kilogram of wood pellets.
+ * Pellets are kiln-dried to under 10% moisture, which is why they are
+ * consistent where cordwood is not.
+ */
+export function pelletsKg(kg = 1): Yield {
+  return { type: 'fuel', fuel: 'pellets', mjPerUnit: 17.5 * kg }
 }
 
 /** A standard 20 lb propane cylinder. */

@@ -14,9 +14,21 @@ import type { HouseholdNeeds } from './needs'
 import {
   electricityFromFuel,
   hasCapability,
-  heatFromFuel,
   type Availability,
 } from './supply'
+import {
+  efficiencyForFuel,
+  heatSourceStatus,
+  isPiped,
+  WOOD_CONDITION_FACTOR,
+  ZONE_FACTOR,
+  ZONE_LABEL,
+  type HeatingContext,
+  type HeatingZone,
+  type HeatSource,
+  type WoodCondition,
+} from '@/lib/household/heating'
+import { HEATING_FUELS } from './supply'
 import {
   generatorFuelAdvice,
   medicationAdvice,
@@ -35,10 +47,27 @@ export type DwellingProfile = {
   outdoorTempC: number
   /** Indoor temperature to maintain, °C. Defaults to the safe shelter minimum. */
   indoorTargetC?: number
-  /** Essential daily electrical load in kWh — fridge, lights, pumps, medical. */
+  /** Essential daily electrical load in kWh — fridge, lights, pumps, medical.
+   *  Excludes heating, which is modelled separately via heat sources. */
   essentialLoadKwh: number
   /** Whether a usable water source exists on or near the property. */
   hasWaterSource?: boolean
+  /**
+   * Heat sources installed in the home, and the backup power available to run
+   * the ones that need electricity.
+   *
+   * Heating appliances live on the household profile rather than in inventory:
+   * a wood stove is part of the building, not a supply, and modelling it in
+   * both places is how the four-way household-size disagreement happened.
+   */
+  heatSources?: HeatSource[]
+  backupPowerKw?: number
+  /** How much of the dwelling is being heated. Defaults to the whole home. */
+  heatingZone?: HeatingZone
+  /** Seasoning of stored firewood. Green wood is roughly half the usable heat. */
+  woodCondition?: WoodCondition
+  /** Whether piped gas is assumed to keep flowing. Normally true in an outage. */
+  pipedGasAvailable?: boolean
 }
 
 /* ---------- Output ---------- */
@@ -181,27 +210,86 @@ function powerEndurance(availability: Availability, dwelling: DwellingProfile): 
 function heatEndurance(availability: Availability, dwelling: DwellingProfile): ResourceEndurance {
   const indoor = dwelling.indoorTargetC ?? SHELTER_INDOOR_TARGET_C.value
   const deltaT = Math.max(0, indoor - dwelling.outdoorTempC)
-  const lossW = HEAT_LOSS_W_PER_K[dwelling.insulation].value * deltaT
+  // Zone factor first: retreating to one room is the single highest-leverage
+  // thing a household can do, and it costs nothing.
+  const zoneFactor = ZONE_FACTOR[dwelling.heatingZone ?? 'whole-home']
+  const lossW = HEAT_LOSS_W_PER_K[dwelling.insulation].value * deltaT * zoneFactor
   // Watts to MJ per day: W × 86,400 s ÷ 1,000,000.
   const perDayMJ = (lossW * 86_400) / 1_000_000
 
-  const usableMJ = heatFromFuel(availability)
-  const days = daysOf(usableMJ, perDayMJ)
+  const sources = dwelling.heatSources ?? []
+  const context: HeatingContext = {
+    backupPowerKw: dwelling.backupPowerKw ?? 0,
+    outdoorTempC: dwelling.outdoorTempC,
+    pipedGasAvailable: dwelling.pipedGasAvailable,
+  }
+  const statuses = heatSourceStatus(sources, context)
+  const offGrid = statuses.filter((s) => s.availableOffGrid)
 
-  const rawFuel = availability.fuelMJ.wood + availability.fuelMJ.propane + availability.fuelMJ.kerosene
-  const strandedFuel = rawFuel > 0 && usableMJ === 0
+  // Piped gas that still flows is effectively unlimited fuel, so the only
+  // question is whether the blower can run. This is why a gas furnace plus a
+  // small generator is such a strong setup.
+  const unlimitedPiped = offGrid.some((s) => isPiped(s.spec.fuel))
+
+  // Usable heat, counting each fuel at the efficiency of the best appliance
+  // that can actually burn it off-grid, derated for cold.
+  let usableMJ = 0
+  const contributions: string[] = []
+  for (const fuel of HEATING_FUELS) {
+    const stored = availability.fuelMJ[fuel]
+    if (stored <= 0) continue
+    const efficiency = efficiencyForFuel(sources, context, fuel)
+    if (efficiency === undefined) continue
+    const woodFactor =
+      fuel === 'wood' ? WOOD_CONDITION_FACTOR[dwelling.woodCondition ?? 'seasoned'] : 1
+    const contribution = stored * efficiency * woodFactor
+    usableMJ += contribution
+    contributions.push(
+      `${round(stored)} MJ of ${fuel} at ${Math.round(efficiency * 100)}%${
+        woodFactor < 1 ? ` × ${Math.round(woodFactor * 100)}% for seasoning` : ''
+      }`,
+    )
+  }
+
+  const days = unlimitedPiped ? Infinity : daysOf(usableMJ, perDayMJ)
+
+  // Fuel on hand that nothing available off-grid can burn.
+  const strandedFuels = HEATING_FUELS.filter(
+    (f) => availability.fuelMJ[f] > 0 && efficiencyForFuel(sources, context, f) === undefined,
+  )
+
+  // Sources that exist but cannot run without the grid.
+  const gridBound = statuses.filter((s) => !s.availableOffGrid)
+
+  let blocker: string | undefined
+  if (sources.length === 0) {
+    blocker = 'No heat sources recorded. Add them in settings so heating can be assessed.'
+  } else if (offGrid.length === 0) {
+    blocker = `Nothing you have produces heat without the grid. ${gridBound
+      .map((s) => `${s.spec.label}: ${s.reason}`)
+      .join(' ')}`
+  } else if (strandedFuels.length > 0) {
+    blocker = `You hold ${strandedFuels.join(' and ')} but nothing that can burn ${strandedFuels.length === 1 ? 'it' : 'them'} without grid power.`
+  } else if (usableMJ === 0) {
+    blocker = `You can heat without the grid using ${offGrid
+      .map((s) => s.spec.label.toLowerCase())
+      .join(' or ')}, but have no fuel stored for it.`
+  }
+
+  const zone = dwelling.heatingZone ?? 'whole-home'
+  const zoneNote = zone === 'whole-home' ? '' : `, heating ${ZONE_LABEL[zone].toLowerCase()}`
 
   return {
     resource: 'heat',
     label: LABEL.heat,
-    days: deltaT === 0 ? Infinity : round(days, 1),
+    days: deltaT === 0 ? Infinity : unlimitedPiped ? Infinity : round(days, 1),
     basis:
       deltaT === 0
         ? 'No heating required at the planned outdoor temperature'
-        : `${round(usableMJ)} MJ usable ÷ ${round(perDayMJ, 1)} MJ/day to hold ${indoor}°C against ${dwelling.outdoorTempC}°C (${dwelling.insulation} insulation)`,
-    blocker: strandedFuel
-      ? 'You hold heating fuel but no appliance recorded that can burn it.'
-      : undefined,
+        : unlimitedPiped
+          ? `Piped gas keeps flowing and your blower runs on backup power, so heating is not fuel-limited`
+          : `${contributions.length ? contributions.join(' + ') : '0 MJ usable'} ÷ ${round(perDayMJ, 1)} MJ/day to hold ${indoor}°C against ${dwelling.outdoorTempC}°C (${dwelling.insulation} insulation${zoneNote})`,
+    blocker,
   }
 }
 

@@ -46,6 +46,16 @@ function hasIndexedDB(): boolean {
   }
 }
 
+/**
+ * Current schema version of persisted records.
+ *
+ * Bump when a stored shape changes, and add a migration in the relevant
+ * `withDefaults`. Data loss in this app is uniquely bad: a household may only
+ * open it twice a year, and losing their inventory is worse than never having
+ * recorded it, because they believe they are prepared.
+ */
+export const SCHEMA_VERSION = 1
+
 /* ---------- IndexedDB ---------- */
 
 let dbPromise: Promise<IDBDatabase> | null = null
@@ -141,10 +151,18 @@ export type LocalStore<T extends Identified> = {
   replaceAll(items: T[]): Promise<void>
 }
 
+/**
+ * Create a store for one collection.
+ *
+ * The backend is chosen per call rather than once at module load. These modules
+ * are evaluated during server rendering as well as in the browser, and binding
+ * the backend at import time meant a store constructed on the server kept the
+ * no-op fallback forever. Deciding per operation removes that whole class of
+ * bug, and also lets writes fall back to localStorage if IndexedDB fails at
+ * runtime — private browsing modes reject it outright.
+ */
 export function createStore<T extends Identified>(storeName: StoreName): LocalStore<T> {
-  const useIdb = hasIndexedDB()
-
-  if (!useIdb) {
+  function fallback(): LocalStore<T> {
     return {
       async getAll() {
         return fallbackRead<T>(storeName)
@@ -183,35 +201,67 @@ export function createStore<T extends Identified>(storeName: StoreName): LocalSt
     }
   }
 
+  /** Run against IndexedDB, falling back to localStorage on any failure. */
+  async function withIdb<R>(run: () => Promise<R>, recover: () => Promise<R>): Promise<R> {
+    if (!hasIndexedDB()) return recover()
+    try {
+      return await run()
+    } catch {
+      return recover()
+    }
+  }
+
+  function writeAll(items: T[], clearFirst: boolean): Promise<void> {
+    return openDb().then(
+      (db) =>
+        new Promise<void>((resolve, reject) => {
+          const transaction = db.transaction(storeName, 'readwrite')
+          const objectStore = transaction.objectStore(storeName)
+          if (clearFirst) objectStore.clear()
+          for (const item of items) objectStore.put(item)
+          transaction.oncomplete = () => resolve()
+          transaction.onerror = () => reject(transaction.error)
+          transaction.onabort = () => reject(transaction.error)
+        }),
+    )
+  }
+
   return {
-    getAll: () => tx<T[]>(storeName, 'readonly', (s) => s.getAll() as IDBRequest<T[]>),
-    get: (id) => tx<T | undefined>(storeName, 'readonly', (s) => s.get(id) as IDBRequest<T | undefined>),
-    put: (item) => tx(storeName, 'readwrite', (s) => s.put(item)).then(() => undefined),
-    putMany: async (items) => {
-      const db = await openDb()
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(storeName, 'readwrite')
-        const store = transaction.objectStore(storeName)
-        for (const item of items) store.put(item)
-        transaction.oncomplete = () => resolve()
-        transaction.onerror = () => reject(transaction.error)
-        transaction.onabort = () => reject(transaction.error)
-      })
-    },
-    remove: (id) => tx(storeName, 'readwrite', (s) => s.delete(id)).then(() => undefined),
-    clear: () => tx(storeName, 'readwrite', (s) => s.clear()).then(() => undefined),
-    replaceAll: async (items) => {
-      const db = await openDb()
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(storeName, 'readwrite')
-        const store = transaction.objectStore(storeName)
-        store.clear()
-        for (const item of items) store.put(item)
-        transaction.oncomplete = () => resolve()
-        transaction.onerror = () => reject(transaction.error)
-        transaction.onabort = () => reject(transaction.error)
-      })
-    },
+    getAll: () =>
+      withIdb(
+        () => tx<T[]>(storeName, 'readonly', (s) => s.getAll() as IDBRequest<T[]>),
+        () => fallback().getAll(),
+      ),
+    get: (id) =>
+      withIdb(
+        () => tx<T | undefined>(storeName, 'readonly', (s) => s.get(id) as IDBRequest<T | undefined>),
+        () => fallback().get(id),
+      ),
+    put: (item) =>
+      withIdb(
+        () => tx(storeName, 'readwrite', (s) => s.put(item)).then(() => undefined),
+        () => fallback().put(item),
+      ),
+    putMany: (items) =>
+      withIdb(
+        () => writeAll(items, false),
+        () => fallback().putMany(items),
+      ),
+    remove: (id) =>
+      withIdb(
+        () => tx(storeName, 'readwrite', (s) => s.delete(id)).then(() => undefined),
+        () => fallback().remove(id),
+      ),
+    clear: () =>
+      withIdb(
+        () => tx(storeName, 'readwrite', (s) => s.clear()).then(() => undefined),
+        () => fallback().clear(),
+      ),
+    replaceAll: (items) =>
+      withIdb(
+        () => writeAll(items, true),
+        () => fallback().replaceAll(items),
+      ),
   }
 }
 

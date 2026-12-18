@@ -9,6 +9,13 @@
 import type { DwellingProfile } from '@/lib/engine/endurance'
 import type { UnitSystem } from '@/lib/engine/units'
 import type { NeedsContext } from '@/lib/engine/needs'
+import {
+  newHeatSourceId,
+  type HeatingZone,
+  type HeatSource,
+  type HeatSourceType,
+  type WoodCondition,
+} from '@/lib/household/heating'
 
 export type InsulationLevel = 'tight' | 'average' | 'leaky'
 
@@ -49,48 +56,45 @@ export type HouseholdProfile = {
    * every visit, which is worse than not having it.
    */
   onboardingComplete: boolean
-  /** Primary heating method, which determines which fuels are usable. */
-  heatingType: HeatingType
-}
 
-/**
- * How the home is heated. Drives which stored fuel can actually become heat —
- * a household with electric baseboards and three cords of wood has no heat
- * without a stove, which is exactly the stranded-supply case the engine flags.
- */
-export type HeatingType =
-  | 'wood'
-  | 'propane'
-  | 'oil'
-  | 'natural-gas'
-  | 'electric'
-  | 'heat-pump'
-  | 'none'
+  /**
+   * Every heat source in the home, primary and backup.
+   *
+   * A list rather than one value because layered heating is normal — a heat
+   * pump with an electric furnace, a wood stove and portable propane is an
+   * ordinary setup, and in an outage the backups are the entire point.
+   */
+  heatSources: HeatSource[]
 
-export const HEATING_LABEL: Record<HeatingType, string> = {
-  wood: 'Wood stove or fireplace insert',
-  propane: 'Propane',
-  oil: 'Oil furnace',
-  'natural-gas': 'Natural gas',
-  electric: 'Electric baseboard or furnace',
-  'heat-pump': 'Heat pump',
-  none: 'No heating needed',
-}
+  /**
+   * How much of the home is heated during a disruption.
+   *
+   * Retreating to one room cuts heat demand by around two-thirds and costs
+   * nothing, which makes it the highest-leverage preparedness decision
+   * available. Planning for whole-home heat in a long outage is usually the
+   * wrong answer.
+   */
+  heatingZone: HeatingZone
 
-/**
- * Whether the primary heating method keeps working without grid electricity.
- * Most do not: an oil or gas furnace needs a powered blower, and a heat pump
- * needs the grid outright. This is the single most commonly missed dependency
- * in household preparedness.
- */
-export const HEATING_NEEDS_POWER: Record<HeatingType, boolean> = {
-  wood: false,
-  propane: false,
-  oil: true,
-  'natural-gas': true,
-  electric: true,
-  'heat-pump': true,
-  none: false,
+  /** Seasoning of stored firewood. Green wood yields roughly half the heat. */
+  woodCondition: WoodCondition
+
+  /**
+   * Whether piped natural gas is assumed to keep flowing during an outage.
+   * Normally true — it is a separate utility — but earthquakes and deliberate
+   * shutoffs interrupt it.
+   */
+  pipedGasAvailable: boolean
+
+  /**
+   * Continuous backup electrical output in kW — generator rating or inverter
+   * capacity. Zero means none.
+   *
+   * Needed because "needs electricity" is not a yes/no question. An electric
+   * furnace draws 10–20 kW and no portable generator will carry it; an oil
+   * furnace blower draws 0.7 kW and a small generator runs it fine.
+   */
+  backupPowerKw: number
 }
 
 /**
@@ -115,7 +119,11 @@ export const DEFAULT_PROFILE: HouseholdProfile = {
   climate: 'temperate',
   exertion: 'normal',
   onboardingComplete: false,
-  heatingType: 'electric',
+  heatSources: [],
+  heatingZone: 'whole-home',
+  woodCondition: 'seasoned',
+  pipedGasAvailable: true,
+  backupPowerKw: 0,
 }
 
 /** Extract the subset the endurance calculation needs. */
@@ -126,6 +134,11 @@ export function toDwellingProfile(profile: HouseholdProfile): DwellingProfile {
     indoorTargetC: profile.indoorTargetC,
     essentialLoadKwh: profile.essentialLoadKwh,
     hasWaterSource: profile.hasWaterSource,
+    heatSources: profile.heatSources,
+    backupPowerKw: profile.backupPowerKw,
+    heatingZone: profile.heatingZone,
+    woodCondition: profile.woodCondition,
+    pipedGasAvailable: profile.pipedGasAvailable,
   }
 }
 
@@ -137,9 +150,36 @@ export function toNeedsContext(profile: HouseholdProfile): NeedsContext {
   }
 }
 
+/**
+ * Legacy single-value heating field, kept only to migrate existing stored
+ * profiles into the heatSources list. Not written by anything current.
+ */
+type LegacyHeatingType = 'wood' | 'propane' | 'oil' | 'natural-gas' | 'electric' | 'heat-pump' | 'none'
+
+const LEGACY_HEATING_MAP: Record<LegacyHeatingType, HeatSourceType | null> = {
+  wood: 'wood-stove',
+  propane: 'propane-furnace',
+  oil: 'oil-furnace',
+  'natural-gas': 'gas-furnace',
+  electric: 'electric-baseboard',
+  'heat-pump': 'heat-pump',
+  none: null,
+}
+
 /** Merge a stored profile over the defaults, so added fields get sane values. */
 export function withDefaults(stored: Partial<HouseholdProfile> | undefined): HouseholdProfile {
-  return { ...DEFAULT_PROFILE, ...stored, id: 'profile' }
+  const merged = { ...DEFAULT_PROFILE, ...stored, id: 'profile' as const }
+
+  // Migrate a profile saved before heating became a list.
+  const legacy = (stored as { heatingType?: LegacyHeatingType } | undefined)?.heatingType
+  if (legacy && merged.heatSources.length === 0) {
+    const mapped = LEGACY_HEATING_MAP[legacy]
+    if (mapped) {
+      merged.heatSources = [{ id: newHeatSourceId(), type: mapped, isPrimary: true }]
+    }
+  }
+
+  return merged
 }
 
 export const INSULATION_LABEL: Record<InsulationLevel, string> = {

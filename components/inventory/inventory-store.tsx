@@ -32,6 +32,8 @@ type InventoryContextValue = {
   saveMany: (records: InventoryRecord[]) => Promise<void>
   remove: (id: string) => Promise<void>
   clearAll: () => Promise<void>
+  /** Replace the whole inventory. Used when restoring a backup. */
+  replaceAll: (records: InventoryRecord[]) => Promise<void>
 }
 
 const InventoryContext = createContext<InventoryContextValue | null>(null)
@@ -126,9 +128,21 @@ export function InventoryProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const replaceAll = useCallback(async (incoming: InventoryRecord[]) => {
+    const previous = await snapshot(setRecords, () => [...incoming].sort(byName))
+    try {
+      await store.replaceAll(incoming)
+      setError(null)
+    } catch (e) {
+      setRecords(previous)
+      setError(e instanceof Error ? e.message : 'Could not restore inventory')
+      throw e
+    }
+  }, [])
+
   const value = useMemo(
-    () => ({ records, loading, error, persistent, save, saveMany, remove, clearAll }),
-    [records, loading, error, persistent, save, saveMany, remove, clearAll],
+    () => ({ records, loading, error, persistent, save, saveMany, remove, clearAll, replaceAll }),
+    [records, loading, error, persistent, save, saveMany, remove, clearAll, replaceAll],
   )
 
   return <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>

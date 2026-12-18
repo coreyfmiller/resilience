@@ -26,6 +26,10 @@ const DWELLING: DwellingProfile = {
   insulation: 'average',
   outdoorTempC: -10,
   essentialLoadKwh: 3,
+  // Heating appliances live on the profile, so a wood stove is declared here
+  // rather than added to inventory.
+  heatSources: [{ id: 'h1', type: 'wood-stove', isPrimary: true }],
+  backupPowerKw: 0,
 }
 
 /** Two adults, no medication — keeps the arithmetic easy to follow. */

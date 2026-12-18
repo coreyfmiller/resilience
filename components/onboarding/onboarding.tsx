@@ -23,13 +23,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useMembers } from '@/components/household/members-store'
 import { useProfile } from '@/components/household/profile-store'
 import { MemberFormDialog } from '@/components/household/member-form-dialog'
-import {
-  HEATING_LABEL,
-  HEATING_NEEDS_POWER,
-  INSULATION_LABEL,
-  type HeatingType,
-  type InsulationLevel,
-} from '@/lib/household/profile'
+import { INSULATION_LABEL, type InsulationLevel } from '@/lib/household/profile'
+import { HeatingEditor } from '@/components/household/heating-editor'
 import { householdDailyNeeds } from '@/lib/engine/needs'
 import { caloriesRequiredForTarget, waterRequiredForTarget } from '@/lib/engine/needs'
 import { TARGET_TIERS } from '@/lib/engine/targets'
@@ -259,7 +254,6 @@ function WhoStep({
 
 function HomeStep() {
   const { profile, update } = useProfile()
-  const needsPower = HEATING_NEEDS_POWER[profile.heatingType]
 
   return (
     <Panel title="Your home" description="These drive the heating and power estimates.">
@@ -284,34 +278,10 @@ function HomeStep() {
           />
         </Field>
 
-        <Field label="How is it heated?" htmlFor="ob-heat">
-          <Select
-            value={profile.heatingType}
-            onValueChange={(v) => void update({ heatingType: v as HeatingType })}
-          >
-            <SelectTrigger id="ob-heat" className="h-8 w-full text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(HEATING_LABEL) as HeatingType[]).map((h) => (
-                <SelectItem key={h} value={h}>{HEATING_LABEL[h]}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-
-        {needsPower && (
-          <p className="-mt-2 flex items-start gap-1.5 rounded-sm border border-high/25 bg-high/5 p-2 text-[11px] leading-relaxed">
-            <Flame className="mt-0.5 size-3 shrink-0 text-high" aria-hidden="true" />
-            <span className="text-muted-foreground">
-              <span className="font-semibold text-foreground">This heating needs electricity. </span>
-              An oil or gas furnace still needs a powered blower, and a heat pump needs the grid
-              outright. In an outage you have no heat unless you can run it from backup power or
-              have a second heat source. This is the most commonly missed dependency in household
-              preparedness.
-            </span>
-          </p>
-        )}
+        <div className="flex flex-col gap-2 border-t pt-4">
+          <span className="text-xs font-semibold">Heating</span>
+          <HeatingEditor />
+        </div>
 
         <Field label="How well insulated?" htmlFor="ob-ins">
           <Select

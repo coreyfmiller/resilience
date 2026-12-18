@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
-import { AlertTriangle, Check, Download, RotateCcw, Trash2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { AlertTriangle, Check, Download, Info, RotateCcw, Trash2, Upload } from 'lucide-react'
+import { backupFilename, buildBackup, parseBackup } from '@/lib/store/backup'
 import { Panel } from '@/components/riq/primitives'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,21 +11,25 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useProfile } from '@/components/household/profile-store'
 import { useInventory } from '@/components/inventory/inventory-store'
 import { useMembers } from '@/components/household/members-store'
-import {
-  HEATING_LABEL,
-  HEATING_NEEDS_POWER,
-  INSULATION_LABEL,
-  type HeatingType,
-  type InsulationLevel,
-} from '@/lib/household/profile'
+import { INSULATION_LABEL, type InsulationLevel } from '@/lib/household/profile'
+import { HeatingEditor } from '@/components/household/heating-editor'
 import { TARGET_TIERS } from '@/lib/engine/targets'
 import type { UnitSystem } from '@/lib/engine/units'
 
+type RestoreState =
+  | { kind: 'idle' }
+  | { kind: 'working' }
+  | { kind: 'exported' }
+  | { kind: 'restored'; message: string; warnings: string[] }
+  | { kind: 'error'; message: string }
+
 export function HouseholdSettings() {
   const { profile, update, loading } = useProfile()
-  const { records, clearAll } = useInventory()
-  const { members, removeMember } = useMembers()
+  const { records, clearAll, replaceAll: replaceAllRecords } = useInventory()
+  const { members, removeMember, replaceAll: replaceAllMembers } = useMembers()
   const [confirmReset, setConfirmReset] = useState(false)
+  const [restore, setRestore] = useState<RestoreState>({ kind: 'idle' })
+  const fileInput = useRef<HTMLInputElement>(null)
 
   if (loading) {
     return (
@@ -35,20 +40,41 @@ export function HouseholdSettings() {
   }
 
   function exportBackup() {
-    const payload = {
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      profile,
-      members,
-      inventory: records,
-    }
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    const blob = new Blob([JSON.stringify(buildBackup(profile, members, records), null, 2)], {
+      type: 'application/json',
+    })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `resilience-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.download = backupFilename()
     a.click()
     URL.revokeObjectURL(url)
+    setRestore({ kind: 'exported' })
+  }
+
+  async function importBackup(file: File) {
+    setRestore({ kind: 'working' })
+    const result = parseBackup(await file.text())
+    if (!result.ok) {
+      setRestore({ kind: 'error', message: result.error })
+      return
+    }
+
+    const { backup } = result
+    try {
+      // Replace rather than merge: restoring a backup should reproduce the
+      // state it captured, not blend it with whatever is here now.
+      await replaceAllRecords(backup.inventory)
+      await replaceAllMembers(backup.members)
+      if (backup.profile) await update({ ...backup.profile, onboardingComplete: true })
+      setRestore({
+        kind: 'restored',
+        message: `Restored ${backup.members.length} member${backup.members.length === 1 ? '' : 's'} and ${backup.inventory.length} item${backup.inventory.length === 1 ? '' : 's'}.`,
+        warnings: result.warnings,
+      })
+    } catch (e) {
+      setRestore({ kind: 'error', message: e instanceof Error ? e.message : 'Restore failed.' })
+    }
   }
 
   async function resetEverything() {
@@ -111,19 +137,6 @@ export function HouseholdSettings() {
 
       <Panel title="Your home" description="Drives the heating and power estimates.">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Heating method" htmlFor="st-heat">
-            <Select
-              value={profile.heatingType}
-              onValueChange={(v) => void update({ heatingType: v as HeatingType })}
-            >
-              <SelectTrigger id="st-heat" className="h-8 w-full text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {(Object.keys(HEATING_LABEL) as HeatingType[]).map((h) => (
-                  <SelectItem key={h} value={h}>{HEATING_LABEL[h]}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
           <Field label="Insulation" htmlFor="st-ins">
             <Select
               value={profile.insulation}
@@ -180,17 +193,6 @@ export function HouseholdSettings() {
           </Field>
         </div>
 
-        {HEATING_NEEDS_POWER[profile.heatingType] && (
-          <p className="mt-4 flex items-start gap-2 rounded-md border border-high/25 bg-high/5 p-3 text-[11px] leading-relaxed">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-high" aria-hidden="true" />
-            <span className="text-muted-foreground">
-              <span className="font-semibold text-foreground">Your heating depends on electricity. </span>
-              In an outage you have no heat unless you can run it from backup power or have a second
-              heat source.
-            </span>
-          </p>
-        )}
-
         <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-md border bg-surface p-3">
           <input
             type="checkbox"
@@ -205,6 +207,13 @@ export function HouseholdSettings() {
             </span>
           </span>
         </label>
+      </Panel>
+
+      <Panel
+        title="Heating"
+        description="Select everything you have. Backups are what matter in an outage."
+      >
+        <HeatingEditor />
       </Panel>
 
       <Panel
@@ -224,6 +233,74 @@ export function HouseholdSettings() {
               <Download data-icon="inline-start" /> Export JSON
             </Button>
           </div>
+
+          <div className="flex flex-col gap-2 rounded-md border bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <p className="text-xs font-semibold">Restore from a backup</p>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                Replaces everything currently stored with the contents of the file.
+              </p>
+            </div>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (file) void importBackup(file)
+                e.target.value = ''
+              }}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              className="shrink-0"
+              disabled={restore.kind === 'working'}
+              onClick={() => fileInput.current?.click()}
+            >
+              <Upload data-icon="inline-start" />
+              {restore.kind === 'working' ? 'Restoring…' : 'Choose file'}
+            </Button>
+          </div>
+
+          {restore.kind === 'error' && (
+            <p className="flex items-start gap-2 rounded-md border border-critical/30 bg-critical/5 p-3 text-[11px]">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-critical" aria-hidden="true" />
+              <span>
+                <span className="font-semibold text-critical">Restore failed. </span>
+                <span className="text-muted-foreground">{restore.message}</span>
+              </span>
+            </p>
+          )}
+
+          {restore.kind === 'exported' && (
+            <p className="flex items-start gap-2 rounded-md border border-normal/30 bg-normal/5 p-3 text-[11px]">
+              <Check className="mt-0.5 size-3.5 shrink-0 text-normal" aria-hidden="true" />
+              <span className="text-muted-foreground">
+                Backup downloaded. Keep a copy somewhere you would still reach it in an emergency —
+                a printed copy of the essentials is not a bad idea either.
+              </span>
+            </p>
+          )}
+
+          {restore.kind === 'restored' && (
+            <div className="flex flex-col gap-1.5 rounded-md border border-normal/30 bg-normal/5 p-3 text-[11px]">
+              <p className="flex items-start gap-2">
+                <Check className="mt-0.5 size-3.5 shrink-0 text-normal" aria-hidden="true" />
+                <span>
+                  <span className="font-semibold text-normal">Restored. </span>
+                  <span className="text-muted-foreground">{restore.message}</span>
+                </span>
+              </p>
+              {restore.warnings.map((w) => (
+                <p key={w} className="flex items-start gap-2 pl-5.5 text-muted-foreground">
+                  <Info className="mt-0.5 size-3 shrink-0 text-info" aria-hidden="true" />
+                  {w}
+                </p>
+              ))}
+            </div>
+          )}
 
           <div className="flex flex-col gap-2 rounded-md border bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 flex-col gap-0.5">

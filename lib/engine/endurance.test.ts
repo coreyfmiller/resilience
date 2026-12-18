@@ -50,11 +50,26 @@ const HOUSEHOLD: Member[] = [
   member({ id: 'bear', name: 'Bear', role: 'pet', weightKg: 32 }),
 ]
 
+/**
+ * Heating appliances live on the household profile, not in inventory — a wood
+ * stove is part of the building, not a supply. So fixtures declare them here.
+ */
 const DWELLING: DwellingProfile = {
   insulation: 'average',
   outdoorTempC: -10,
   essentialLoadKwh: 3,
+  heatSources: [{ id: 'h1', type: 'wood-stove', isPrimary: true }],
+  backupPowerKw: 0,
 }
+
+/** A home whose only heat needs grid power. */
+const ALL_ELECTRIC: DwellingProfile = {
+  ...DWELLING,
+  heatSources: [{ id: 'h1', type: 'heat-pump', isPrimary: true }],
+}
+
+/** A home with no heat source recorded at all. */
+const NO_HEAT: DwellingProfile = { ...DWELLING, heatSources: [] }
 
 function item(id: string, quantity: number, y: SupplyItem['yield'], unit = 'units'): SupplyItem {
   return { id, name: id, quantity, unit, yield: y }
@@ -144,6 +159,54 @@ describe('fuel is worthless without the equipment to use it', () => {
     ])
     expect(heatFromFuel(a)).toBe(0)
   })
+
+  it('counts zone heating as a large reduction in demand', () => {
+    const needs = householdDailyNeeds(HOUSEHOLD)
+    const supply = aggregateSupply([item('wood', 1, cordOfWood(), 'cords')])
+    const whole = computeEndurance(HOUSEHOLD, needs, supply, DWELLING, 30)
+      .resources.find((r) => r.resource === 'heat')!.days
+    const oneRoom = computeEndurance(
+      HOUSEHOLD,
+      needs,
+      supply,
+      { ...DWELLING, heatingZone: 'single-room' },
+      30,
+    ).resources.find((r) => r.resource === 'heat')!.days
+    // Retreating to one room should roughly triple how long the wood lasts.
+    expect(oneRoom).toBeGreaterThan(whole * 2.5)
+  })
+
+  it('halves usable heat for green firewood', () => {
+    const needs = householdDailyNeeds(HOUSEHOLD)
+    const supply = aggregateSupply([item('wood', 2, cordOfWood(), 'cords')])
+    const seasoned = computeEndurance(HOUSEHOLD, needs, supply, DWELLING, 30)
+      .resources.find((r) => r.resource === 'heat')!.days
+    const green = computeEndurance(
+      HOUSEHOLD,
+      needs,
+      supply,
+      { ...DWELLING, woodCondition: 'green' },
+      30,
+    ).resources.find((r) => r.resource === 'heat')!.days
+    expect(green).toBeCloseTo(seasoned / 2, 0)
+  })
+
+  it('treats a gas furnace with a powered blower as not fuel-limited', () => {
+    const needs = householdDailyNeeds(HOUSEHOLD)
+    const heat = computeEndurance(
+      HOUSEHOLD,
+      needs,
+      aggregateSupply([]),
+      {
+        ...DWELLING,
+        heatSources: [{ id: 'g', type: 'gas-furnace', isPrimary: true }],
+        backupPowerKw: 2,
+      },
+      90,
+    ).resources.find((r) => r.resource === 'heat')!
+    expect(heat.days).toBe(Infinity)
+    expect(heat.basis).toContain('not fuel-limited')
+  })
 })
 
 /* ---------- Water treatment needs a source ---------- */
@@ -191,7 +254,6 @@ describe('the demo household, computed rather than typed in', () => {
     item('stove-fuel', 3, propaneCylinder20lb(), 'tanks'),
     item('camp-stove', 1, { type: 'capability', capability: 'cook-off-grid', condition: 'working' }),
     item('wood', 2, cordOfWood(), 'cords'),
-    item('wood-stove', 1, { type: 'capability', capability: 'heat-with-wood', condition: 'working' }),
     item('gas', 1, fuelLitres('gasoline', 20), 'L'),
     item('generator', 1, { type: 'capability', capability: 'generate-electricity', condition: 'untested' }),
     item('insulin', 12, { type: 'medication', memberId: 'ruth', daysPerUnit: 1 }),
@@ -322,9 +384,19 @@ describe('stranded supplies are called out, not silently ignored', () => {
 
   it('flags heating fuel held with nothing to burn it in', () => {
     const a = aggregateSupply([item('wood', 2, cordOfWood(), 'cords')])
-    const heat = computeEndurance(HOUSEHOLD, needs, a, DWELLING, 30)
+    const heat = computeEndurance(HOUSEHOLD, needs, a, ALL_ELECTRIC, 30)
       .resources.find((r) => r.resource === 'heat')!
-    expect(heat.blocker).toContain('no appliance')
+    expect(heat.days).toBe(0)
+    // The message names the source and why it cannot run, not just "unavailable".
+    expect(heat.blocker).toContain('produces heat without the grid')
+    expect(heat.blocker).toContain('Heat pump')
+  })
+
+  it('flags a home with no heat source recorded at all', () => {
+    const a = aggregateSupply([item('wood', 2, cordOfWood(), 'cords')])
+    const heat = computeEndurance(HOUSEHOLD, needs, a, NO_HEAT, 30)
+      .resources.find((r) => r.resource === 'heat')!
+    expect(heat.blocker).toContain('No heat sources recorded')
   })
 
   it('flags food that cannot be cooked', () => {
@@ -340,10 +412,7 @@ describe('stranded supplies are called out, not silently ignored', () => {
 
 describe('heating demand', () => {
   const needs = householdDailyNeeds(HOUSEHOLD)
-  const supply = [
-    item('wood', 2, cordOfWood(), 'cords'),
-    item('stove', 1, { type: 'capability' as const, capability: 'heat-with-wood' as const, condition: 'working' as const }),
-  ]
+  const supply = [item('wood', 2, cordOfWood(), 'cords')]
 
   it('produces a plausible days-per-cord figure', () => {
     const r = computeEndurance(HOUSEHOLD, needs, aggregateSupply(supply), DWELLING, 30)
