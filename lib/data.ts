@@ -84,50 +84,6 @@ export const SCORE_HISTORY = [
   { month: 'Dec', score: 68 },
 ]
 
-/* ---------- Inventory ---------- */
-
-export type InventoryCategory = 'Food' | 'Water' | 'Fuel' | 'Power' | 'Heating' | 'Medical' | 'Equipment'
-
-export type InventoryItem = {
-  id: string
-  name: string
-  category: InventoryCategory
-  quantity: number
-  unit: string
-  target: number
-  location: string
-  expires: string | null
-  daysCovered: number
-  lastChecked: string
-  notes?: string
-}
-
-export const INVENTORY: InventoryItem[] = [
-  { id: 'INV-001', name: 'Bottled water (4 L jugs)', category: 'Water', quantity: 15, unit: 'jugs', target: 30, location: 'Basement shelf A', expires: '2028-03-01', daysCovered: 5, lastChecked: '2026-11-28' },
-  { id: 'INV-002', name: 'Water purification tablets', category: 'Water', quantity: 50, unit: 'tabs', target: 100, location: 'Go-bag', expires: '2029-06-01', daysCovered: 12, lastChecked: '2026-10-14' },
-  { id: 'INV-003', name: 'Canned vegetables & legumes', category: 'Food', quantity: 64, unit: 'cans', target: 80, location: 'Pantry', expires: '2028-09-01', daysCovered: 16, lastChecked: '2026-12-01' },
-  { id: 'INV-004', name: 'Rice (long-grain)', category: 'Food', quantity: 18, unit: 'kg', target: 20, location: 'Pantry bins', expires: '2030-01-01', daysCovered: 24, lastChecked: '2026-12-01' },
-  { id: 'INV-005', name: 'Freeze-dried meals', category: 'Food', quantity: 24, unit: 'pouches', target: 48, location: 'Basement shelf B', expires: '2047-05-01', daysCovered: 6, lastChecked: '2026-09-22' },
-  { id: 'INV-006', name: 'Peanut butter', category: 'Food', quantity: 4, unit: 'jars', target: 6, location: 'Pantry', expires: '2027-01-12', daysCovered: 8, lastChecked: '2026-12-01', notes: 'Rotate into daily use before Jan.' },
-  { id: 'INV-007', name: 'Infant formula / child snacks', category: 'Food', quantity: 12, unit: 'packs', target: 20, location: 'Pantry', expires: '2026-12-29', daysCovered: 7, lastChecked: '2026-12-01' },
-  { id: 'INV-008', name: 'Gasoline (stabilised)', category: 'Fuel', quantity: 20, unit: 'L', target: 60, location: 'Shed â€” jerry cans', expires: '2027-08-01', daysCovered: 2, lastChecked: '2026-11-10' },
-  { id: 'INV-009', name: 'Propane cylinders (20 lb)', category: 'Fuel', quantity: 3, unit: 'tanks', target: 4, location: 'Shed exterior', expires: null, daysCovered: 12, lastChecked: '2026-11-10' },
-  { id: 'INV-010', name: 'Firewood (seasoned)', category: 'Heating', quantity: 1.5, unit: 'cords', target: 2, location: 'Wood shed', expires: null, daysCovered: 38, lastChecked: '2026-11-02' },
-  { id: 'INV-011', name: 'Kerosene heater fuel', category: 'Heating', quantity: 10, unit: 'L', target: 20, location: 'Shed', expires: '2028-01-01', daysCovered: 4, lastChecked: '2026-11-02' },
-  { id: 'INV-012', name: 'Portable generator 3,500 W', category: 'Power', quantity: 1, unit: 'unit', target: 1, location: 'Garage', expires: null, daysCovered: 0, lastChecked: '2026-09-13', notes: 'Last load test 94 days ago.' },
-  { id: 'INV-013', name: 'LiFePO4 power station 1 kWh', category: 'Power', quantity: 1, unit: 'unit', target: 2, location: 'Office', expires: null, daysCovered: 1, lastChecked: '2026-12-05' },
-  { id: 'INV-014', name: 'AA / AAA batteries', category: 'Power', quantity: 36, unit: 'cells', target: 48, location: 'Kitchen drawer', expires: '2034-01-01', daysCovered: 14, lastChecked: '2026-12-05' },
-  { id: 'INV-015', name: 'Prescription â€” amlodipine 5 mg', category: 'Medical', quantity: 12, unit: 'days', target: 30, location: 'Medicine cabinet', expires: '2027-04-01', daysCovered: 12, lastChecked: '2026-12-10' },
-  { id: 'INV-016', name: 'First aid kit (comprehensive)', category: 'Medical', quantity: 1, unit: 'kit', target: 1, location: 'Hall closet', expires: '2027-02-01', daysCovered: 30, lastChecked: '2026-08-30' },
-  { id: 'INV-017', name: 'N95 respirators', category: 'Medical', quantity: 20, unit: 'masks', target: 40, location: 'Hall closet', expires: '2026-12-31', daysCovered: 5, lastChecked: '2026-08-30' },
-  { id: 'INV-018', name: 'Hand-crank weather radio', category: 'Equipment', quantity: 0, unit: 'unit', target: 1, location: 'â€”', expires: null, daysCovered: 0, lastChecked: 'â€”' },
-  { id: 'INV-019', name: 'LED headlamps', category: 'Equipment', quantity: 4, unit: 'units', target: 4, location: 'Go-bag', expires: null, daysCovered: 30, lastChecked: '2026-12-05' },
-  { id: 'INV-020', name: 'Heavy-duty waste bags', category: 'Equipment', quantity: 0, unit: 'bags', target: 60, location: 'â€”', expires: null, daysCovered: 0, lastChecked: 'â€”' },
-  { id: 'INV-021', name: 'Carbon monoxide detector (battery)', category: 'Equipment', quantity: 2, unit: 'units', target: 3, location: 'Main + basement', expires: '2031-05-01', daysCovered: 30, lastChecked: '2026-12-05' },
-]
-
-export const INVENTORY_CATEGORIES: InventoryCategory[] = ['Food', 'Water', 'Fuel', 'Power', 'Heating', 'Medical', 'Equipment']
-
 /* ---------- Plans ---------- */
 
 export type PlanStatus = 'todo' | 'in-progress' | 'done'

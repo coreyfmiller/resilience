@@ -5,6 +5,7 @@ import { ThemeProvider } from '@/components/theme-provider'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppShell } from '@/components/shell/app-shell'
 import { MembersProvider } from '@/components/household/members-store'
+import { InventoryProvider } from '@/components/inventory/inventory-store'
 import './globals.css'
 
 const _geist = Geist({ subsets: ['latin'] })
@@ -46,7 +47,9 @@ export default function RootLayout({
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
           <TooltipProvider>
             <MembersProvider>
-              <AppShell>{children}</AppShell>
+              <InventoryProvider>
+                <AppShell>{children}</AppShell>
+              </InventoryProvider>
             </MembersProvider>
           </TooltipProvider>
         </ThemeProvider>
