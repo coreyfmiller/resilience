@@ -16,6 +16,8 @@ import {
   type HeatSourceType,
   type WoodCondition,
 } from '@/lib/household/heating'
+import type { StorageLocation, TreatmentMethod } from '@/lib/household/water'
+import type { LoadEntry } from '@/lib/household/power'
 
 export type InsulationLevel = 'tight' | 'average' | 'leaky'
 
@@ -86,6 +88,52 @@ export type HouseholdProfile = {
    */
   pipedGasAvailable: boolean
 
+  /* Water */
+
+  /**
+   * Water heater tank volume in litres, or 0 for tankless.
+   *
+   * Usually the largest single reserve in the building and the one households
+   * do not know they have. A typical 40-50 US gallon tank is 150-190 L, which
+   * for a family of four is around ten days of drinking water sitting in the
+   * basement.
+   */
+  waterHeaterLitres: number
+
+  /**
+   * Whether the household knows how to safely access the building's water.
+   *
+   * Deliberately opt-in and false by default. Counting the water heater
+   * automatically would hand every household around 190 L of endurance they do
+   * not know they have and could not retrieve under pressure — the same false
+   * confidence this app exists to remove. Instead it is reported as an
+   * opportunity with the procedure attached, and only counts once confirmed.
+   */
+  canAccessBuildingWater: boolean
+
+  /** Where stored water is kept. Decides whether it freezes in a winter outage. */
+  waterStorageLocation: StorageLocation
+
+  /**
+   * Treatment the household can actually perform.
+   *
+   * A list because no single method covers everything — a filter misses
+   * viruses, bleach misses Cryptosporidium, and nothing but reverse osmosis
+   * touches chemical contamination.
+   */
+  treatmentMethods: TreatmentMethod[]
+
+  /* Power */
+
+  /**
+   * Appliances the household intends to run on backup power.
+   *
+   * Replaces a single flat kWh figure, which hid the distinction between a
+   * 40 W CPAP and a 450 W oxygen concentrator, and could not express that a
+   * well pump failing means no water at all.
+   */
+  loadEntries: LoadEntry[]
+
   /**
    * Continuous backup electrical output in kW — generator rating or inverter
    * capacity. Zero means none.
@@ -124,6 +172,12 @@ export const DEFAULT_PROFILE: HouseholdProfile = {
   woodCondition: 'seasoned',
   pipedGasAvailable: true,
   backupPowerKw: 0,
+  // 170 L is a typical 45 US gallon tank. Set to 0 for tankless.
+  waterHeaterLitres: 170,
+  canAccessBuildingWater: false,
+  waterStorageLocation: 'heated-interior',
+  treatmentMethods: [],
+  loadEntries: [],
 }
 
 /** Extract the subset the endurance calculation needs. */
@@ -139,6 +193,10 @@ export function toDwellingProfile(profile: HouseholdProfile): DwellingProfile {
     heatingZone: profile.heatingZone,
     woodCondition: profile.woodCondition,
     pipedGasAvailable: profile.pipedGasAvailable,
+    waterHeaterLitres: profile.waterHeaterLitres,
+    canAccessBuildingWater: profile.canAccessBuildingWater,
+    treatmentMethods: profile.treatmentMethods,
+    loadEntries: profile.loadEntries,
   }
 }
 

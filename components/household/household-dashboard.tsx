@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { AlertTriangle, ArrowRight, Home, Info, Target, Users } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Gift, Home, Info, Target, Users } from 'lucide-react'
 import { Meter, Panel, SeverityBadge, StatCard, Segmented } from '@/components/riq/primitives'
 import { Button } from '@/components/ui/button'
 import { useReadiness } from '@/components/household/use-readiness'
@@ -160,6 +160,23 @@ export function HouseholdDashboard() {
                     <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
                     {r.blocker}
                   </p>
+                )}
+                {r.opportunity && r.opportunity.extraDays >= 1 && (
+                  <div className="mt-0.5 flex items-start gap-1.5 rounded-sm border border-normal/30 bg-normal/5 p-2 text-[11px] leading-relaxed">
+                    <Gift className="mt-0.5 size-3 shrink-0 text-normal" aria-hidden="true" />
+                    <span>
+                      <span className="font-semibold text-foreground">
+                        +{r.opportunity.extraDays} days available for free.{' '}
+                      </span>
+                      <span className="text-muted-foreground">{r.opportunity.detail} </span>
+                      <Link
+                        href="/settings"
+                        className="text-primary underline-offset-4 hover:underline"
+                      >
+                        Learn how and claim it
+                      </Link>
+                    </span>
+                  </div>
                 )}
                 {!gap.reachableByStorage && gap.advice && (
                   <p className="flex items-start gap-1.5 rounded-sm border border-info/25 bg-info/5 p-2 text-[11px] leading-relaxed text-muted-foreground">

@@ -13,6 +13,7 @@ import { useInventory } from '@/components/inventory/inventory-store'
 import { useMembers } from '@/components/household/members-store'
 import { INSULATION_LABEL, type InsulationLevel } from '@/lib/household/profile'
 import { HeatingEditor } from '@/components/household/heating-editor'
+import { WaterEditor } from '@/components/household/water-editor'
 import { TARGET_TIERS } from '@/lib/engine/targets'
 import type { UnitSystem } from '@/lib/engine/units'
 
@@ -214,6 +215,13 @@ export function HouseholdSettings() {
         description="Select everything you have. Backups are what matter in an outage."
       >
         <HeatingEditor />
+      </Panel>
+
+      <Panel
+        title="Water"
+        description="Reserves you already have, freezing risk, and what your treatment actually covers."
+      >
+        <WaterEditor />
       </Panel>
 
       <Panel

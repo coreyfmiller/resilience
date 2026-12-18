@@ -239,6 +239,133 @@ describe('water treatment capacity is not a reserve on its own', () => {
   })
 })
 
+/* ---------- The building's own water ---------- */
+
+describe("the building's water is an unlock, not a gift", () => {
+  const needs = householdDailyNeeds(HOUSEHOLD)
+  const supply = aggregateSupply([item('jugs', 15, { type: 'water', litresPerUnit: 4 }, 'jugs')])
+
+  it('does not count toward endurance by default', () => {
+    // Counting it automatically would hand every household ~190 L of endurance
+    // they do not know they have and could not retrieve under pressure.
+    const water = computeEndurance(HOUSEHOLD, needs, supply, DWELLING, 30)
+      .resources.find((r) => r.resource === 'water')!
+    expect(water.days).toBeCloseTo(3.6, 1)
+  })
+
+  it('is reported as a costed-at-nothing opportunity instead', () => {
+    const water = computeEndurance(HOUSEHOLD, needs, supply, DWELLING, 30)
+      .resources.find((r) => r.resource === 'water')!
+    expect(water.opportunity).toBeDefined()
+    expect(water.opportunity!.litres).toBeGreaterThan(150)
+    expect(water.opportunity!.extraDays).toBeGreaterThan(10)
+    expect(water.opportunity!.detail).toContain('no cost')
+  })
+
+  it('counts once the household confirms it can access it', () => {
+    const water = computeEndurance(
+      HOUSEHOLD,
+      needs,
+      supply,
+      { ...DWELLING, canAccessBuildingWater: true },
+      30,
+    ).resources.find((r) => r.resource === 'water')!
+    expect(water.days).toBeGreaterThan(14)
+    expect(water.opportunity).toBeUndefined()
+    expect(water.basis).toContain('in the building')
+  })
+
+  it('offers nothing extra for a tankless home', () => {
+    const water = computeEndurance(
+      HOUSEHOLD,
+      needs,
+      supply,
+      { ...DWELLING, waterHeaterLitres: 0 },
+      30,
+    ).resources.find((r) => r.resource === 'water')!
+    // Pipes only — a fraction of a day, not worth presenting as a win.
+    expect(water.opportunity!.litres).toBeLessThan(30)
+  })
+
+  it('flags having a source with no way to treat it', () => {
+    const water = computeEndurance(
+      HOUSEHOLD,
+      needs,
+      supply,
+      { ...DWELLING, hasWaterSource: true, treatmentMethods: [] },
+      30,
+    ).resources.find((r) => r.resource === 'water')!
+    expect(water.blocker).toContain('no way to make it safe')
+  })
+
+  it('clears that blocker once a treatment method is recorded', () => {
+    const water = computeEndurance(
+      HOUSEHOLD,
+      needs,
+      supply,
+      { ...DWELLING, hasWaterSource: true, treatmentMethods: ['boiling'] },
+      30,
+    ).resources.find((r) => r.resource === 'water')!
+    expect(water.blocker).toBeUndefined()
+  })
+})
+
+/* ---------- Power from a real load list ---------- */
+
+describe('power from appliance loads rather than a flat figure', () => {
+  const needs = householdDailyNeeds(HOUSEHOLD)
+  const battery = aggregateSupply([
+    item('battery', 2, { type: 'stored-electricity', wattHoursPerUnit: 1000 }),
+  ])
+
+  it('uses the load list when present', () => {
+    const power = computeEndurance(
+      HOUSEHOLD,
+      needs,
+      battery,
+      { ...DWELLING, loadEntries: [{ applianceId: 'fridge-freezer', count: 1 }] },
+      30,
+    ).resources.find((r) => r.resource === 'power')!
+    // 1.6 kWh usable over ~1.19 kWh/day, not the flat 3 kWh default.
+    expect(power.days).toBeGreaterThan(1.2)
+    expect(power.basis).toContain('appliance')
+  })
+
+  it('names life-critical equipment when there is no power at all', () => {
+    const power = computeEndurance(
+      HOUSEHOLD,
+      needs,
+      aggregateSupply([]),
+      { ...DWELLING, loadEntries: [{ applianceId: 'oxygen-concentrator', count: 1 }] },
+      30,
+    ).resources.find((r) => r.resource === 'power')!
+    expect(power.blocker).toContain('oxygen concentrator')
+  })
+
+  it('reports how long life-critical loads alone would last', () => {
+    const power = computeEndurance(
+      HOUSEHOLD,
+      needs,
+      battery,
+      {
+        ...DWELLING,
+        loadEntries: [
+          { applianceId: 'cpap', count: 1 },
+          { applianceId: 'fridge-freezer', count: 1 },
+        ],
+      },
+      30,
+    ).resources.find((r) => r.resource === 'power')!
+    expect(power.basis).toContain('life-critical loads alone')
+  })
+
+  it('falls back to the flat figure when no loads are listed', () => {
+    const power = computeEndurance(HOUSEHOLD, needs, battery, DWELLING, 30)
+      .resources.find((r) => r.resource === 'power')!
+    expect(power.basis).toContain('Wh/day')
+  })
+})
+
 /* ---------- The headline regression ---------- */
 
 describe('the demo household, computed rather than typed in', () => {

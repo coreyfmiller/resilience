@@ -29,6 +29,8 @@ import {
   type WoodCondition,
 } from '@/lib/household/heating'
 import { HEATING_FUELS } from './supply'
+import { hiddenReserveLitres, type TreatmentMethod } from '@/lib/household/water'
+import { analyseLoads, type LoadEntry } from '@/lib/household/power'
 import {
   generatorFuelAdvice,
   medicationAdvice,
@@ -64,6 +66,14 @@ export type DwellingProfile = {
   backupPowerKw?: number
   /** How much of the dwelling is being heated. Defaults to the whole home. */
   heatingZone?: HeatingZone
+  /** Water heater tank volume, litres. Usually the largest hidden reserve. */
+  waterHeaterLitres?: number
+  /** Whether the household can actually retrieve the building's water. */
+  canAccessBuildingWater?: boolean
+  /** Treatment the household can perform. Gates whether a source is usable. */
+  treatmentMethods?: TreatmentMethod[]
+  /** Appliance load list. Overrides essentialLoadKwh when present. */
+  loadEntries?: LoadEntry[]
   /** Seasoning of stored firewood. Green wood is roughly half the usable heat. */
   woodCondition?: WoodCondition
   /** Whether piped gas is assumed to keep flowing. Normally true in an outage. */
@@ -83,6 +93,12 @@ export type ResourceEndurance = {
   basis: string
   /** Blocking problem, if the resource is unavailable for a structural reason. */
   blocker?: string
+  /**
+   * Days available at no cost that the household has not claimed — currently
+   * the building's own water. Reported separately from `days` so the headline
+   * figure never flatters a household for a reserve it cannot reach.
+   */
+  opportunity?: { litres: number; extraDays: number; detail: string }
   /** Strategy guidance once the target exceeds what storage can cover. */
   advice?: StrategyAdvice
 }
@@ -143,26 +159,60 @@ function waterEndurance(
   dwelling: DwellingProfile,
 ): ResourceEndurance {
   const perDay = needs.totalWaterL
-  const canTreat = hasCapability(availability, 'treat-water')
+  const methods = dwelling.treatmentMethods ?? []
+  // Inventory can also supply treatment (a filter recorded as equipment).
+  const canTreat = methods.length > 0 || hasCapability(availability, 'treat-water')
   const hasSource = dwelling.hasWaterSource === true
+
+  // Water already in the building — usually the largest reserve a household
+  // owns and the one they do not know about. Only counted once the household
+  // confirms they know how to get at it safely; otherwise it is reported as an
+  // opportunity rather than quietly inflating the figure.
+  const building = hiddenReserveLitres({ waterHeaterLitres: dwelling.waterHeaterLitres })
+  const buildingCounted = dwelling.canAccessBuildingWater === true ? building.litres : 0
 
   // Treatment capacity only becomes supply when there is raw water to treat.
   // Tablets in a drawer with no source are not a reserve.
   const usableTreatable = canTreat && hasSource ? availability.treatableL : 0
-  const total = availability.waterL + usableTreatable
+  const total = availability.waterL + buildingCounted + usableTreatable
   const days = daysOf(total, perDay)
 
   const parts = [`${availability.waterL} L stored`]
+  if (buildingCounted > 0) {
+    parts.push(
+      `${buildingCounted} L in the building (${building.breakdown.map((b) => b.label.toLowerCase()).join(', ')})`,
+    )
+  }
   if (usableTreatable > 0) parts.push(`${usableTreatable} L treatable from your source`)
   else if (availability.treatableL > 0 && !hasSource) {
     parts.push(`${availability.treatableL} L of treatment capacity unusable — no water source recorded`)
   }
+
+  // A source without the means to make it safe is not a water supply.
+  const sourceUntreatable = hasSource && !canTreat
+
+  // An unclaimed reserve is the cheapest improvement available: it costs
+  // nothing and is usually worth more days than any purchase.
+  const opportunity =
+    buildingCounted === 0 && building.litres > 0
+      ? {
+          litres: building.litres,
+          extraDays: round(building.litres / Math.max(perDay, 0.01), 1),
+          detail: `About ${building.litres} L is already sitting in your ${building.breakdown
+            .map((b) => b.label.toLowerCase())
+            .join(' and ')} — roughly ${round(building.litres / Math.max(perDay, 0.01), 1)} more days for this household, at no cost. It only counts once you know how to drain it safely.`,
+        }
+      : undefined
 
   return {
     resource: 'water',
     label: LABEL.water,
     days: round(days, 1),
     basis: `${parts.join(', ')} ÷ ${perDay} L/day`,
+    blocker: sourceUntreatable
+      ? 'You have a water source but no way to make it safe to drink. Boiling needs only fuel and a pot.'
+      : undefined,
+    opportunity,
     advice: waterStorageAdvice(perDay),
   }
 }
@@ -182,7 +232,13 @@ function foodEndurance(needs: HouseholdNeeds, availability: Availability): Resou
 }
 
 function powerEndurance(availability: Availability, dwelling: DwellingProfile): ResourceEndurance {
-  const perDayWh = dwelling.essentialLoadKwh * 1000
+  // A real load list beats a flat figure: it distinguishes a 40 W CPAP from a
+  // 450 W oxygen concentrator and accounts for duty cycle.
+  const loads = dwelling.loadEntries ?? []
+  const analysis = loads.length > 0 ? analyseLoads(loads) : null
+  const dailyKwh = analysis ? analysis.dailyKwh : dwelling.essentialLoadKwh
+  const perDayWh = dailyKwh * 1000
+
   const fromFuel = electricityFromFuel(availability)
   const total = availability.storedWh + fromFuel
   const days = daysOf(total, perDayWh)
@@ -193,17 +249,34 @@ function powerEndurance(availability: Availability, dwelling: DwellingProfile): 
   const parts = [`${availability.storedWh} Wh stored`]
   if (fromFuel > 0) parts.push(`${fromFuel} Wh from generator fuel`)
 
+  // Life-critical equipment changes the nature of a power shortfall from an
+  // inconvenience into the most urgent problem in the household.
+  const lifeCritical = analysis && analysis.lifeCriticalKwh > 0
+  const lifeCriticalDays = lifeCritical
+    ? daysOf(total, analysis.lifeCriticalKwh * 1000)
+    : Infinity
+
+  let blocker: string | undefined
+  if (strandedFuel) {
+    blocker = 'You hold generator fuel but no working generator, so it provides no electricity.'
+  } else if (lifeCritical && analysis && total <= 0) {
+    blocker = `Someone depends on powered equipment (${analysis.perAppliance
+      .filter((a) => a.spec.criticality === 'life-critical')
+      .map((a) => a.spec.label.toLowerCase())
+      .join(', ')}) and you have no stored or generated electricity at all.`
+  }
+
   return {
     resource: 'power',
     label: LABEL.power,
     days: round(days, 1),
-    basis: `${parts.join(' + ')} ÷ ${perDayWh} Wh/day`,
-    blocker: strandedFuel
-      ? 'You hold generator fuel but no working generator, so it provides no electricity.'
-      : undefined,
-    advice: hasGenerator
-      ? generatorFuelAdvice(dwelling.essentialLoadKwh, GENERATOR_FUEL_PER_KWH.value)
-      : undefined,
+    basis: analysis
+      ? `${parts.join(' + ')} ÷ ${round(dailyKwh, 2)} kWh/day across ${analysis.perAppliance.length} appliance${analysis.perAppliance.length === 1 ? '' : 's'}${
+          lifeCritical ? `; life-critical loads alone would last ${round(lifeCriticalDays, 1)} days` : ''
+        }`
+      : `${parts.join(' + ')} ÷ ${perDayWh} Wh/day`,
+    blocker,
+    advice: hasGenerator ? generatorFuelAdvice(dailyKwh, GENERATOR_FUEL_PER_KWH.value) : undefined,
   }
 }
 
